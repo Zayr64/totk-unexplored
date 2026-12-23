@@ -1,62 +1,73 @@
 #include "Header.h"
 
-#include <glm/gtc/matrix_transform.hpp>
-
+#include "Canvas.h"
 #include "Graphics/Font.h"
 #include "Graphics/ShapeBatch.h"
+#include "ItemIcons.h"
 #include "Map.h"
 #include "SwitchStyle.h"
 #include "Ui.h"
 
 namespace
 {
-    constexpr float Zoom = 1.25f;
-    constexpr float ScreenWidth = 1280.0f / Zoom;
-    constexpr float ScreenHeight = 720.0f / Zoom;
-    constexpr float BarHeight = 56.0f;
     constexpr float TabScale = 0.46f;
     constexpr float TabBaseline = 36.0f;
+    constexpr float TabGap = 20.0f;
+    constexpr float IconSize = 30.0f;
     constexpr float Margin = 24.0f;
     constexpr float ChipMargin = 16.0f;
+
+    // Each section with the icon of the game's pause menu for it, when it is on the SD card
+    struct Tab
+    {
+        const char* title;
+        const char* icon;
+    };
+    const Tab Tabs[] = {{"Map", "tab-map"}, {"Armor", "tab-armor"}};
+    static_assert(sizeof(Tabs) / sizeof(Tabs[0]) == Header::SectionCount, "Every section has its tab");
 }
 
 float Header::Height()
 {
-    return (BarHeight + 1.0f) * Zoom;
+    return (Canvas::HeaderHeight + 1.0f) * Canvas::Zoom;
 }
 
-void Header::Render(const std::string& source, const std::string& brief, const glm::vec3* dot)
+void Header::Render(int section, int sections, int rupees, const std::string& source, const std::string& brief, const glm::vec3* dot)
 {
-    glm::mat4 projection = glm::ortho(0.0f, ScreenWidth, 0.0f, ScreenHeight, -1.0f, 1.0f);
-    glm::mat4 still(1.0f);
-    Font& font = Map::m_Font;
-    glm::mat4* const oldProjection = font.m_ProjectionMatrix;
-    glm::mat4* const oldView = font.m_ViewMatrix;
-    font.m_ProjectionMatrix = &projection;
-    font.m_ViewMatrix = &still;
-    font.BeginBatch();
-
+    Font& font = ::Map::m_Font;
     ShapeBatch& shapes = Ui::Shapes();
-    const float bottom = ScreenHeight - BarHeight;
-    shapes.AddRect(0.0f, bottom, ScreenWidth, ScreenHeight, glm::vec4(SwitchStyle::BarRgb, 1.0f));
-    shapes.AddRect(0.0f, bottom - 1.0f, ScreenWidth, bottom, SwitchStyle::Hairline);
-    SwitchStyle::BarLine(shapes, 0.0f, ScreenWidth, bottom);
+    Canvas::Rect(0.0f, 0.0f, Canvas::Width, Canvas::HeaderHeight, glm::vec4(SwitchStyle::BarRgb, 1.0f));
+    Canvas::Rect(0.0f, Canvas::HeaderHeight, Canvas::Width, 1.0f, SwitchStyle::Hairline);
+    SwitchStyle::BarLine(shapes, 0.0f, Canvas::Width, Canvas::Height - Canvas::HeaderHeight);
 
-    // The other sections come with their data
-    const std::string title = SwitchStyle::Title(font, "Map");
-    const float baseline = ScreenHeight - TabBaseline;
-    const float right = Margin + font.MeasureText(title, TabScale);
-    SwitchStyle::TabMark(shapes, Margin, right, baseline);
-    font.AddTextToBatch(title, glm::vec2(Margin, baseline), TabScale, SwitchStyle::TabTitleColor(true));
+    float x = Margin;
+    for (int i = 0; i < sections; ++i)
+    {
+        const float left = x;
+        const glm::vec3 color = SwitchStyle::TabTitleColor(i == section);
+        if (ItemIcons::HasUi(Tabs[i].icon))
+        {
+            ItemIcons::Ui(Tabs[i].icon, x, TabBaseline - (SwitchStyle::CapHeight(font, TabScale) + IconSize) * 0.5f, IconSize, glm::vec4(color, 1.0f));
+            x += IconSize + 5.0f;
+        }
+        x = Canvas::Text(SwitchStyle::Title(font, Tabs[i].title), x, TabBaseline, TabScale, color);
+        if (i == section)
+            SwitchStyle::TabMark(shapes, left, x, Canvas::Height - TabBaseline);
+        x += TabGap;
+    }
 
-    const float room = ScreenWidth - ChipMargin * 2.0f - right;
+    const bool showRupees = rupees >= 0 && ItemIcons::HasUi("rupee");
+    const std::string amount = Canvas::Number(rupees);
+    const float rupeesWidth = showRupees ? Canvas::TextWidth(amount, TabScale) + 56.0f : 0.0f;
+    const float room = Canvas::Width - ChipMargin - x - rupeesWidth;
     const std::string& text = SwitchStyle::ChipWidth(font, source, dot != nullptr) <= room ? source : brief;
+    float right = Canvas::Width - ChipMargin;
     if (!text.empty())
-        SwitchStyle::Chip(shapes, font, text, ScreenWidth - ChipMargin,
-                          ScreenHeight - (BarHeight - SwitchStyle::ChipHeight) * 0.5f, true, SwitchStyle::Lift(0.07f), dot);
-
-    Ui::FlushShapes(projection);
-    font.RenderBatch();
-    font.m_ProjectionMatrix = oldProjection;
-    font.m_ViewMatrix = oldView;
+        right -= SwitchStyle::Chip(shapes, font, text, right, Canvas::Height - (Canvas::HeaderHeight - SwitchStyle::ChipHeight) * 0.5f,
+                                   true, SwitchStyle::Lift(0.07f), dot) + 16.0f;
+    if (showRupees)
+    {
+        Canvas::TextRight(amount, right, 37.0f, TabScale, SwitchStyle::TextColor);
+        ItemIcons::Ui("rupee", right - Canvas::TextWidth(amount, TabScale) - 36.0f, 12.0f, 30.0f);
+    }
 }

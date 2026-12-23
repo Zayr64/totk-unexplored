@@ -64,9 +64,18 @@ namespace
         if (!ReadLine(input, value) || !ParseBool(value, settings.legendOpen)) return false;
         if (!ReadLine(input, value) || !ParseInt(value, settings.layer) || settings.layer < 0 ||
             settings.layer >= Data::LayerCount) return false;
-        // A type added later: the file of a release without it ends here, and it stays as it is.
-        for (size_t i = 0; i < settings.visible.size() && ReadLine(input, value); ++i)
-            if (!ParseBool(value, settings.visible[i])) return false;
+        // A type added later: the file of a release without it has no line for it, and it stays as it is. After the types,
+        // what came after 0.1.0, by name.
+        size_t type = 0;
+        while (ReadLine(input, value))
+        {
+            if (value.compare(0, 5, "PATH ") == 0)
+            {
+                if (!ParseBool(value.substr(5), settings.heroPath)) return false;
+            }
+            else if (type < settings.visible.size() && !ParseBool(value, settings.visible[type++]))
+                return false;
+        }
         return true;
     }
 }
@@ -98,5 +107,6 @@ bool SettingsIO::Save(std::ostream& output, const Settings& settings)
            << static_cast<int>(settings.legendOpen) << '\n' << settings.layer << '\n';
     for (const bool visible : settings.visible)
         output << static_cast<int>(visible) << '\n';
+    output << "PATH " << static_cast<int>(settings.heroPath) << '\n';
     return static_cast<bool>(output);
 }

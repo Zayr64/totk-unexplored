@@ -6,8 +6,11 @@
 #include <switch.h>
 
 #include "App.h"
+#include "ArmorTab.h"
+#include "Canvas.h"
 #include "Graphics/InitGL.h"
 #include "Header.h"
+#include "ItemIcons.h"
 #include "Legend.h"
 #include "Localization.h"
 #include "Log.h"
@@ -36,6 +39,7 @@ namespace
         settings.zoom = Map::m_Zoom;
         settings.legendOpen = Map::m_Legend->m_IsOpen;
         settings.layer = static_cast<int>(Map::m_Layer);
+        settings.heroPath = Map::m_HeroPath;
         for (int i = 0; i < Data::TypeCount; ++i)
             settings.visible[i] = Map::m_Legend->m_Show[i];
         std::ofstream file(SettingsPath);
@@ -66,6 +70,7 @@ namespace
         for (int i = 0; i < Data::TypeCount; ++i)
             Map::m_Legend->m_Show[i] = settings.visible[i];
         Map::SetLayer(static_cast<Data::Layer>(settings.layer));
+        Map::m_HeroPath = settings.heroPath;
     }
 
     void LoadManualProgress()
@@ -97,6 +102,7 @@ namespace
     void CleanUp()
     {
         Log("SHUTDOWN: map cleanup begin");
+        ItemIcons::Destroy();
         Map::Destroy();
         if (s_RomfsInitialized)
             romfsExit();
@@ -107,7 +113,7 @@ namespace
     }
 
     // The bar at the top, with where the progress comes from
-    void RenderHeader(bool saveRead)
+    void RenderHeader(int section, int sections, bool saveRead)
     {
         glm::vec3 dot(0.0f);
         bool hasDot = false;
@@ -119,7 +125,8 @@ namespace
         }
         else if (!saveRead)
             source = brief = Localization::Get(Localization::Text::ReadingSave); // the first frames
-        Header::Render(source, brief, hasDot ? &dot : nullptr);
+        const int rupees = SavefileIO::CurrentState.loadedSavefile ? SavefileIO::CurrentState.save->rupees : -1;
+        Header::Render(section, sections, rupees, source, brief, hasDot ? &dot : nullptr);
     }
 }
 
@@ -172,23 +179,51 @@ int main()
     LoadSettings();
     LoadManualProgress();
 
+    ItemIcons::Init();
+    const int sections = ArmorTab::HasData() ? Header::SectionCount : 1;
+    int section = Header::Map;
     bool firstFrameDrawn = false;
     bool saveRead = false;
     while (appletMainLoop())
     {
         padUpdate(&pad);
-        if (padGetButtonsDown(&pad) & HidNpadButton_Plus)
+        const u64 pressed = padGetButtonsDown(&pad);
+        if (pressed & HidNpadButton_Plus)
             break;
+        // The other sections, around; not under a notice, which is over the map and takes the buttons
+        if (Map::NoticeOpen())
+            section = Header::Map;
+        else if (pressed & (HidNpadButton_L | HidNpadButton_R))
+            section = (section + (pressed & HidNpadButton_R ? 1 : sections - 1)) % sections;
 
         const glm::vec4& around = SwitchStyle::Background; // around the map
         glClearColor(around.r, around.g, around.b, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
         Ui::Tick();
-        Map::Update();
-        Map::Render();
+        if (section == Header::Map)
+        {
+            Map::Update();
+            Map::Render();
+            if (Map::TakeTripBack())
+                section = Header::Armor;
+        }
+        else
+            ArmorTab::Update(pad);
         if (!Map::NoticeOpen()) // the notice is over everything
-            RenderHeader(saveRead);
+        {
+            Canvas::Begin();
+            RenderHeader(section, sections, saveRead);
+            if (section == Header::Armor)
+                ArmorTab::Render();
+            Canvas::End();
+        }
+        const int piece = ArmorTab::TakeRequest();
+        if (piece >= 0)
+        {
+            Map::ShowArmor(piece);
+            section = Header::Map;
+        }
 
         // After a first frame, which says what it waits for
         if (firstFrameDrawn && !saveRead)

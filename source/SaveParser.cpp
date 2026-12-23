@@ -1,5 +1,6 @@
 #include "SaveParser.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -16,6 +17,38 @@ namespace
     uint64_t ReadU64(const uint8_t* data, size_t offset)
     {
         return ReadU32(data, offset) | (static_cast<uint64_t>(ReadU32(data, offset + 4)) << 32);
+    }
+
+    // A text of an array of the pouch; empty past its end or for a place with nothing
+    std::string PouchText(const uint8_t* data, size_t size, size_t array, uint32_t index)
+    {
+        constexpr size_t Length = 64;
+        const size_t at = array + 4 + index * Length;
+        if (array < SaveParser::TableStart || at + Length > size || index >= ReadU32(data, array))
+            return std::string();
+        const char* const text = reinterpret_cast<const char*>(data + at);
+        return std::string(text, strnlen(text, Length));
+    }
+
+    void ReadPouch(const uint8_t* data, size_t size, SaveParser::Save& save)
+    {
+        constexpr uint32_t MostPlaces = 1000; // of 510 and 300
+        const size_t names = save.Value(SaveParser::MaterialNamesHash), counts = save.Value(SaveParser::MaterialCountsHash);
+        for (uint32_t i = 0; i < MostPlaces; ++i)
+        {
+            const std::string code = PouchText(data, size, names, i);
+            if (!code.empty() && counts >= SaveParser::TableStart && counts + 8 + i * 4 <= size && i < ReadU32(data, counts))
+                save.materials[code] += std::max(0, static_cast<int>(ReadU32(data, counts + 4 + i * 4)));
+        }
+        const size_t armor = save.Value(SaveParser::ArmorNamesHash);
+        for (uint32_t i = 0; i < MostPlaces; ++i)
+        {
+            std::string code = PouchText(data, size, armor, i);
+            if (code.size() > 2 && code.compare(code.size() - 2, 2, "_B") == 0) // with its hood down
+                code.resize(code.size() - 2);
+            if (!code.empty())
+                save.armor.insert(SaveParser::Hash("IsGet." + code));
+        }
     }
 
     uint32_t Rotate(uint32_t value, int bits)
@@ -123,6 +156,8 @@ bool SaveParser::Parse(const uint8_t* data, size_t size, Save& save, std::string
         }
         read.hasPosition = IsPlausiblePosition(read.position);
     }
+    read.rupees = static_cast<int>(std::min(read.Value(RupeesHash), 999999u));
+    ReadPouch(data, size, read);
     save = std::move(read);
     return true;
 }

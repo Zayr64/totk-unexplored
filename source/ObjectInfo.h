@@ -27,5 +27,10 @@ public:
 
 private:
     int m_Object = -1;
+    // What each kind of card has under its header: takes the top of the next line and returns that of the one after.
+    float ChestLines(float top) const;
+    float QuestLines(float top) const;
+    float ShrineLines(float top) const;
+
     TexturedQuad* m_Icon = nullptr;
 };

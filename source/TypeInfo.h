@@ -15,6 +15,12 @@ namespace Data
         const char* done;     // on the card, once the save says so
     };
 
+    // The icons a type can have (ObjectState::LookOf): the two groups of chests, and the quests that can be taken now or
+    // wait for something. The first is the one of TypeInfo.
+    constexpr int MostLooks = 2;
+    int LooksOf(ObjectType type);
+    const char* IconOf(ObjectType type, int look);
+
     const TypeInfo& InfoOf(ObjectType type);
     const char* LayerName(Layer layer);
     const char* LayerIcon(Layer layer);

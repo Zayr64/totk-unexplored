@@ -17,9 +17,11 @@ namespace SettingsIO
         float zoom = 0.25f;
         bool legendOpen = true;
         int layer = static_cast<int>(Data::Layer::Surface);
-        // Which types show, in the order of Data::ObjectType: Koroks, shrines, lightroots and locations
+        bool heroPath = false;
+        // Which types show, in the order of Data::ObjectType: Koroks, shrines, lightroots, locations and quests in progress
         std::array<bool, Data::TypeCount> visible = {{true, true, true, true, false, false, false, false, true, false,
-                                                      false, false, false, false, false, false, false, false, false, false}};
+                                                      false, false, false, false, false, false, false, false, false, false,
+                                                      false, false, true}};
     };
 
     enum class LoadResult

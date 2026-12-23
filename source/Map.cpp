@@ -8,13 +8,19 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "AimList.h"
+#include "App.h"
+#include "Armor.h"
+#include "Chests.h"
 #include "Data.h"
 #include "Dialog.h"
+#include "Extras.h"
 #include "Graphics/LineRenderer.h"
 #include "Graphics/Quad.h"
 #include "Graphics/ShapeBatch.h"
 #include "Graphics/Texture2D.h"
 #include "IconScale.h"
+#include "ItemIcons.h"
 #include "LayerBar.h"
 #include "LayerImage.h"
 #include "Legend.h"
@@ -23,6 +29,8 @@
 #include "ManualProgress.h"
 #include "MapIcons.h"
 #include "ObjectInfo.h"
+#include "ObjectState.h"
+#include "PlaceCard.h"
 #include "SavefileIO.h"
 #include "SwitchStyle.h"
 #include "TypeInfo.h"
@@ -43,14 +51,26 @@ namespace
 
     TexturedQuad s_PlayerMarker; // where Link is
     TexturedQuad s_Crosshair;    // the aim, in the middle of the screen
-    MapIcons s_Icons[Data::TypeCount];
+    MapIcons s_Icons[Data::TypeCount][Data::MostLooks];
     LineRenderer* s_Paths = nullptr;
+    LineRenderer* s_HeroPath = nullptr;
 
     std::vector<glm::vec2> s_Positions; // of each of Data::Objects(), on the map
+    std::vector<int> s_Looks;           // which icon each one has
+    std::vector<bool> s_Pending;        // found, but still shown: a shrine with a chest left
 
     // The icons drawn over the one A opened, that one first. Left/Right on its card go through them.
     std::vector<int> s_Stack;
     int s_StackRank = 0;
+
+    // How the map was before the places of another section were shown over it, and whether B went back to it
+    struct
+    {
+        glm::vec2 camera;
+        float zoom;
+        Data::Layer layer;
+        bool back = false;
+    } s_Trip;
 
     glm::vec2 s_Target(0.0f); // where the camera glides to
     bool s_HasTarget = false;
@@ -82,12 +102,12 @@ namespace
     // The legend or a card covers the left of the screen.
     bool LeftPanelOpen()
     {
-        return Map::m_Legend->m_IsOpen || Map::m_ObjectInfo->IsOpen();
+        return Map::m_Legend->m_IsOpen || Map::m_ObjectInfo->IsOpen() || PlaceCard::IsOpen();
     }
 
     float LeftPanelWidth()
     {
-        return Map::m_Legend->m_IsOpen ? Map::m_Legend->Width() : Map::m_ObjectInfo->IsOpen() ? Ui::PanelWidth : 0.0f;
+        return Map::m_Legend->m_IsOpen ? Map::m_Legend->Width() : LeftPanelOpen() ? Ui::PanelWidth : 0.0f;
     }
 
     void UpdateViewMatrix()
@@ -130,11 +150,19 @@ namespace
         return SavefileIO::CurrentState.gameIsRunning && ManualProgress::CanPersist();
     }
 
+    // Not a quest, which has more than one state
+    bool CanMark(int object)
+    {
+        const Data::ObjectType type = Data::Objects()[object].type;
+        return CanMarkByHand() && !Map::m_Found[object] && type != Data::ObjectType::Quest && type != Data::ObjectType::ActiveQuest;
+    }
+
     // Among what the map draws now: of this layer, of a type the legend shows, still missing.
     bool Shown(int object)
     {
         const Data::Object& data = Data::Objects()[object];
-        return data.layer == Map::m_Layer && Map::m_Legend->Shows(data.type) && !Map::m_Found[object];
+        return data.layer == Map::m_Layer && Map::m_Legend->Shows(data.type) &&
+               (!Map::m_Found[object] || s_Pending[object]);
     }
 
     // The one shown nearest to a map position, no farther than `radius`. -1 for none.
@@ -155,6 +183,33 @@ namespace
             }
         }
         return best;
+    }
+
+    // An object shown and the others that its icon covers or that cover it, nearest first.
+    std::vector<int> StackAt(int object)
+    {
+        const float radius = IconScale::ForZoom(Map::m_Zoom) * StackDistance;
+        std::vector<std::pair<float, int>> near;
+        for (int i = 0; i < static_cast<int>(s_Positions.size()); ++i)
+        {
+            const float distance = glm::distance(s_Positions[i], s_Positions[object]);
+            if (i != object && distance <= radius && Shown(i))
+                near.push_back({distance, i});
+        }
+        std::stable_sort(near.begin(), near.end(),
+                         [](const std::pair<float, int>& a, const std::pair<float, int>& b) { return a.first < b.first; });
+        std::vector<int> stack(1, object);
+        for (const auto& item : near)
+            stack.push_back(item.second);
+        return stack;
+    }
+
+    // The map glides to the place its card shows
+    void GoToPlace()
+    {
+        const PlaceCard::Place& place = PlaceCard::Current();
+        Map::SetLayer(place.layer);
+        GlideTo(place.position);
     }
 
     void OpenObject(int object)
@@ -191,16 +246,47 @@ namespace
         Ui::FlushShapes(Map::m_ProjectionMatrix);
     }
 
+    // A line of one width on the screen at every zoom, over the map and under the icons. Points closer than a pixel and a
+    // half to the last one drawn are skipped (there can be 153,600), and only the stretches in the view are drawn.
+    void RenderHeroPath()
+    {
+        const glm::vec4 color(0.34f, 1.0f, 0.71f, 0.85f);
+        const float width = 2.5f / Map::m_Zoom, step = 1.5f / Map::m_Zoom, margin = 4.0f / Map::m_Zoom;
+        const auto at = [](const HeroPath::Point& point) { return glm::vec2(point.x, -point.z) * MapScale; };
+        for (const HeroPath::Segment& segment : SavefileIO::CurrentState.path->segments)
+        {
+            if (segment.layer != Map::m_Layer)
+                continue;
+            glm::vec2 last = at(segment.points[0]);
+            for (size_t i = 1; i < segment.points.size(); ++i)
+            {
+                const glm::vec2 point = at(segment.points[i]);
+                if (i + 1 < segment.points.size() && glm::distance(point, last) < step)
+                    continue;
+                if (Map::IsInView(last, margin) || Map::IsInView(point, margin))
+                {
+                    if (s_HeroPath->IsFull())
+                        s_HeroPath->RenderLines(Map::m_ProjectionMatrix, Map::m_ViewMatrix);
+                    s_HeroPath->AddSegment(last, point, width, color);
+                }
+                last = point;
+            }
+        }
+        s_HeroPath->RenderLines(Map::m_ProjectionMatrix, Map::m_ViewMatrix);
+    }
+
     void RenderIcons()
     {
-        for (MapIcons& icons : s_Icons)
-            icons.Clear();
+        for (MapIcons(&looks)[Data::MostLooks] : s_Icons)
+            for (MapIcons& icons : looks)
+                icons.Clear();
         const float scale = IconScale::ForZoom(Map::m_Zoom);
         for (int i = 0; i < static_cast<int>(s_Positions.size()); ++i)
             if (Shown(i) && Map::IsInView(s_Positions[i], IconHeight * scale))
-                s_Icons[static_cast<int>(Data::Objects()[i].type)].Add(s_Positions[i], scale * IconHeight);
+                s_Icons[static_cast<int>(Data::Objects()[i].type)][s_Looks[i]].Add(s_Positions[i], scale * IconHeight);
         for (const Data::ObjectType type : Data::DrawOrder())
-            s_Icons[static_cast<int>(type)].Render(Map::m_ProjectionMatrix, Map::m_ViewMatrix);
+            for (int look = Data::LooksOf(type) - 1; look >= 0; --look)
+                s_Icons[static_cast<int>(type)][look].Render(Map::m_ProjectionMatrix, Map::m_ViewMatrix);
     }
 
     void RenderPlayer()
@@ -230,6 +316,11 @@ namespace
         Ui::Shapes().AddRing(center, radius + 2.0f, radius + 7.0f, glm::vec4(Ui::Colors::Accent, 0.22f));
         Ui::Shapes().AddRing(center, radius - 1.5f, radius + 1.5f, glm::vec4(Ui::Colors::Accent, 1.0f));
         Ui::FlushShapes(Map::m_ProjectionMatrix); // on the map, which the zoom of the interface does not change
+    }
+
+    bool ArmorHasSection()
+    {
+        return !Armor::Pieces().empty();
     }
 
     // What each button does right now, for the bar at the bottom. `context` goes on its left.
@@ -262,9 +353,16 @@ namespace
                 add("Y", Label::HintLink);
             add("B X", Label::HintClose, 2);
         }
+        else if (PlaceCard::IsOpen())
+        {
+            if (PlaceCard::Count() > 1)
+                add("Left/Right", Label::HintOtherPlaces);
+            add("B", Label::HintBack, 2);
+            add("X", Label::HintLegend);
+        }
         else if (Map::m_ObjectInfo->IsOpen())
         {
-            if (CanMarkByHand() && !Map::m_Found[Map::m_ObjectInfo->Object()])
+            if (CanMark(Map::m_ObjectInfo->Object()))
                 add("Y", Label::HintMarkFound);
             if (StackShown())
                 add("Left/Right", Label::HintOthersHere);
@@ -282,7 +380,10 @@ namespace
             add("ZL", Label::HintLayer);
             if (HasPlayerPosition())
                 add("Y", Label::HintLink);
+            add("ZR", Label::HintHeroPath);
             add("X", Label::HintLegend);
+            if (ArmorHasSection())
+                add("L R", Label::HintSection);
         }
         add("LS", Label::HintResetZoom, 0);
         add("+", Label::HintExit);
@@ -291,7 +392,12 @@ namespace
     void DrawHud()
     {
         if (SavefileIO::CurrentState.loadedSavefile && !Map::NoticeOpen())
+        {
             LayerBar::Render(Map::m_Layer);
+            const int aimed = LeftPanelOpen() ? -1 : NearestShown(Map::m_CameraPosition, AimRadius / Map::m_Zoom);
+            if (aimed >= 0)
+                AimList::Render(StackAt(aimed));
+        }
 
         Ui::DrawToast();
 
@@ -334,6 +440,10 @@ bool Map::Init()
         Log("MAP: map_data.json: " + error);
         return false;
     }
+    std::vector<std::string> notes;
+    Extras::Load(APP_FOLDER, notes);
+    for (const std::string& note : notes)
+        Log("MAP: " + note);
     const std::vector<Data::Object>& objects = Data::Objects();
     Log("MAP: objects:", static_cast<int>(objects.size()));
     s_Positions.clear();
@@ -344,6 +454,8 @@ bool Map::Init()
         ++counts[static_cast<int>(object.type)];
     }
     m_Found.assign(objects.size(), false);
+    s_Looks.assign(objects.size(), 0);
+    s_Pending.assign(objects.size(), false);
 
     m_ProjectionMatrix = glm::ortho(-m_CameraWidth / 2, m_CameraWidth / 2, -m_CameraHeight / 2, m_CameraHeight / 2, -1.0f, 1.0f);
 
@@ -356,6 +468,7 @@ bool Map::Init()
     m_Font.m_ViewMatrix = &m_ViewMatrix;
 
     s_Paths = new LineRenderer();
+    s_HeroPath = new LineRenderer(4096);
     Ui::Init();
     // The font only draws the interface: on its virtual screen (Ui::Zoom).
     m_Font.m_ProjectionMatrix = Ui::Projection();
@@ -373,7 +486,8 @@ bool Map::Init()
     s_Crosshair.m_ProjectionMatrix = &m_ProjectionMatrix;
 
     for (int type = 0; type < Data::TypeCount; ++type)
-        s_Icons[type].Init(Data::InfoOf(static_cast<Data::ObjectType>(type)).icon, std::max(1, counts[type]));
+        for (int look = 0; look < Data::LooksOf(static_cast<Data::ObjectType>(type)); ++look)
+            s_Icons[type][look].Init(Data::IconOf(static_cast<Data::ObjectType>(type), look), std::max(1, counts[type]));
 
     Log("MAP: initialization complete");
     return true;
@@ -389,9 +503,14 @@ void Map::Destroy()
     m_Notice = nullptr;
     delete s_Paths;
     s_Paths = nullptr;
+    delete s_HeroPath;
+    s_HeroPath = nullptr;
+    PlaceCard::Close();
+    AimList::Destroy();
     LayerBar::Destroy();
-    for (MapIcons& icons : s_Icons)
-        icons.Destroy();
+    for (MapIcons(&looks)[Data::MostLooks] : s_Icons)
+        for (MapIcons& icons : looks)
+            icons.Destroy();
     MapIcons::DestroyShader();
     Ui::Destroy();
 
@@ -428,6 +547,8 @@ void Map::UpdateMapObjects(bool recenter)
     for (size_t i = 0; i < objects.size(); ++i)
     {
         m_Found[i] = SavefileIO::CurrentState.found[i];
+        s_Looks[i] = ObjectState::LookOf(objects[i], *SavefileIO::CurrentState.save);
+        s_Pending[i] = ObjectState::IsPending(objects[i], *SavefileIO::CurrentState.save);
         if (SavefileIO::CurrentState.gameIsRunning)
             m_Found[i] = m_Found[i] || ManualProgress::IsMarkedFound(context, objects[i].type, objects[i].Key());
         else if (m_Found[i]) // the save has it now: the mark made by hand is no longer needed
@@ -485,8 +606,15 @@ void Map::Update()
         }
 
         // The next layer down, and from the last one the first again
-        if (loaded && (pressed & HidNpadButton_ZL))
+        if (loaded && !PlaceCard::IsOpen() && (pressed & HidNpadButton_ZL))
             SetLayer(static_cast<Data::Layer>((static_cast<int>(m_Layer) + Data::LayerCount - 1) % Data::LayerCount));
+
+        if (loaded && !LeftPanelOpen() && (pressed & HidNpadButton_ZR))
+        {
+            const bool any = !SavefileIO::CurrentState.path->segments.empty();
+            m_HeroPath = any && !m_HeroPath;
+            Ui::Toast(Localization::Get(!any ? Label::ToastHeroPathNone : m_HeroPath ? Label::ToastHeroPathOn : Label::ToastHeroPathOff), !any);
+        }
 
         // X opens and closes the legend; an open card gives way to it
         if (pressed & HidNpadButton_X)
@@ -499,8 +627,16 @@ void Map::Update()
         {
             if (m_ObjectInfo->IsOpen())
                 MarkSelectedObjectFound();
-            else if (HasPlayerPosition())
+            else if (HasPlayerPosition() && !PlaceCard::IsOpen())
                 GlideToLink();
+        }
+        if ((pressed & HidNpadButton_B) && PlaceCard::IsOpen())
+        {
+            SetLayer(s_Trip.layer);
+            m_CameraPosition = s_Trip.camera;
+            m_Zoom = s_Trip.zoom;
+            s_HasTarget = false;
+            s_Trip.back = true;
         }
         if (pressed & HidNpadButton_B)
             CloseInfoPanels(); // only one is open at a time
@@ -541,6 +677,11 @@ void Map::Update()
         // Left/Right on a card: the next or previous of the icons drawn over each other where A opened it
         if (!notice && m_ObjectInfo->IsOpen() && (pressed & (HidNpadButton_Right | HidNpadButton_Left)))
             StepStack((pressed & HidNpadButton_Right) ? 1 : -1);
+        if (!notice && PlaceCard::Count() > 1 && (pressed & (HidNpadButton_Right | HidNpadButton_Left)))
+        {
+            PlaceCard::Step((pressed & HidNpadButton_Right) ? 1 : -1);
+            GoToPlace();
+        }
     }
 
     if (s_HasTarget)
@@ -576,7 +717,7 @@ void Map::Update()
             s_PrevTouchCount = state.count;
             s_IsDragging = false;
             const bool onPanel = (m_Legend->m_IsOpen && m_Legend->IsPositionOn(uiTouch)) ||
-                                 (m_ObjectInfo->IsOpen() && m_ObjectInfo->IsPositionOn(uiTouch));
+                                 (m_ObjectInfo->IsOpen() && m_ObjectInfo->IsPositionOn(uiTouch)) || PlaceCard::IsPositionOn(uiTouch);
             const bool onBars = uiTouch.y < Ui::Bottom() + Ui::FooterHeight || uiTouch.y > Ui::Top();
             Data::Layer layer;
             if (state.count == 1 && !notice && !onPanel && !onBars)
@@ -613,10 +754,14 @@ void Map::Render()
     const bool loaded = SavefileIO::CurrentState.loadedSavefile;
     if (loaded)
     {
+        if (m_HeroPath)
+            RenderHeroPath();
         RenderPaths();
         RenderIcons();
         RenderSelectedObjectHighlight();
         RenderPlayer();
+        if (PlaceCard::IsOpen() && PlaceCard::Current().layer == m_Layer)
+            PlaceCard::RenderPin(&m_ProjectionMatrix, MapToScreen(PlaceCard::Current().position));
     }
     if (loaded && !LeftPanelOpen() && !NoticeOpen() && s_Crosshair.m_Texture)
     {
@@ -641,6 +786,7 @@ void Map::Render()
     if (m_Legend->m_IsOpen)
         m_Legend->Render();
     m_ObjectInfo->Render();
+    PlaceCard::Render();
     DrawHud();
     Ui::FlushShapes();
     m_Font.RenderBatch();
@@ -673,22 +819,8 @@ bool Map::OpenNearestObject(const glm::vec2& mapPosition)
     const int opened = NearestShown(mapPosition, AimRadius / m_Zoom);
     if (opened < 0)
         return false;
-
-    // The others shown that this icon covers or that cover it, nearest first
-    const float radius = IconScale::ForZoom(m_Zoom) * StackDistance;
-    std::vector<std::pair<float, int>> near;
-    for (int i = 0; i < static_cast<int>(s_Positions.size()); ++i)
-    {
-        const float distance = glm::distance(s_Positions[i], s_Positions[opened]);
-        if (i != opened && distance <= radius && Shown(i))
-            near.push_back({distance, i});
-    }
-    std::stable_sort(near.begin(), near.end(),
-                     [](const std::pair<float, int>& a, const std::pair<float, int>& b) { return a.first < b.first; });
-    s_Stack.assign(1, opened);
+    s_Stack = StackAt(opened);
     s_StackRank = 0;
-    for (const auto& item : near)
-        s_Stack.push_back(item.second);
     OpenObject(opened);
     return true;
 }
@@ -718,7 +850,7 @@ void Map::StepStack(int step)
 void Map::MarkSelectedObjectFound()
 {
     const int object = m_ObjectInfo->Object();
-    if (object < 0 || m_Found[object] || !CanMarkByHand())
+    if (object < 0 || !CanMark(object))
         return;
     m_Found[object] = true;
     const Data::Object& data = Data::Objects()[object];
@@ -730,7 +862,59 @@ void Map::MarkSelectedObjectFound()
 void Map::CloseInfoPanels()
 {
     m_ObjectInfo->Close();
+    PlaceCard::Close();
     m_Legend->m_IsOpen = false;
+}
+
+void Map::ShowArmor(int index)
+{
+    const Armor::Piece& piece = Armor::Pieces()[index];
+    const Armor::Status status = Armor::MakePlan(*SavefileIO::CurrentState.save).pieces[index];
+    std::vector<PlaceCard::Place> places;
+    for (const Armor::Source& source : piece.sources)
+    {
+        if (!Armor::IsOpen(source, status, *SavefileIO::CurrentState.save))
+            continue;
+        PlaceCard::Place place;
+        place.layer = source.layer;
+        place.position = OnMap(source.position);
+        place.title = source.chest != 0 ? Localization::Get(Label::ArmorChest)
+                      : source.who.empty() ? Localization::Get(Label::ArmorStatue)
+                                           : source.who;
+        if (!source.place.empty())
+            place.lines.push_back(source.place);
+        if (source.price > 0)
+            place.lines.push_back(std::to_string(source.price) + " " + Localization::Get(source.poes ? Label::Poes : Label::PriceRupees));
+        for (const Chests::Chest& chest : Chests::Rare())
+        {
+            if (source.chest == 0 || chest.id != source.chest)
+                continue;
+            if (!chest.cave.empty())
+                place.lines.push_back(chest.cave);
+            if (chest.way != Chests::Way::None)
+                place.note = Localization::Get(static_cast<Label>(static_cast<int>(Label::ChestIce) + static_cast<int>(chest.way)));
+        }
+        places.push_back(std::move(place));
+    }
+    if (places.empty())
+        return;
+    const glm::vec2 from = HasPlayerPosition() ? PlayerMapPosition() : m_CameraPosition;
+    std::stable_sort(places.begin(), places.end(), [&](const PlaceCard::Place& a, const PlaceCard::Place& b) {
+        return glm::distance(a.position, from) < glm::distance(b.position, from);
+    });
+    s_Trip = {m_CameraPosition, m_Zoom, m_Layer, false};
+    CloseInfoPanels();
+    PlaceCard::Open(piece.name, ItemIcons::HasItem(piece.actor) ? ItemIcons::ItemPath(piece.actor)
+                                                                : Data::IconOf(Data::ObjectType::RareChest, 0), std::move(places));
+    m_Zoom = std::max(m_Zoom, 1.2f); // what is around it
+    GoToPlace();
+}
+
+bool Map::TakeTripBack()
+{
+    const bool back = s_Trip.back;
+    s_Trip.back = false;
+    return back;
 }
 
 std::string Map::SourceText(glm::vec3& dotColor, bool& hasDot, bool brief)
@@ -747,6 +931,11 @@ std::string Map::StackRankText()
     if (!StackShown())
         return std::string();
     return std::to_string(s_StackRank + 1) + " " + Localization::Get(Label::Of) + " " + std::to_string(s_Stack.size());
+}
+
+int Map::LookOf(int object)
+{
+    return s_Looks[object];
 }
 
 bool Map::IsManuallyMarked(int object)
@@ -767,6 +956,7 @@ glm::mat4 Map::m_ProjectionMatrix = glm::mat4(1.0f);
 glm::mat4 Map::m_ViewMatrix = glm::mat4(1.0f);
 glm::vec2 Map::m_CameraPosition = glm::vec2(0.0f);
 Data::Layer Map::m_Layer = Data::Layer::Surface;
+bool Map::m_HeroPath = false;
 std::vector<bool> Map::m_Found;
 Legend* Map::m_Legend = nullptr;
 ObjectInfo* Map::m_ObjectInfo = nullptr;

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -19,6 +20,12 @@ namespace SaveParser
     constexpr uint32_t PlaytimeHash = 0xe573f564; // seconds
     constexpr uint32_t SavePositionHash = 0xc884818d; // PlayerStatus.SavePos: x, height and z
 
+    constexpr uint32_t RupeesHash = 0xa77921d7; // PlayerStatus.CurrentRupee
+    // The pouch: the codes of what is in it (texts of 64 bytes) and how many of each
+    constexpr uint32_t MaterialNamesHash = 0xd96ebf12;  // Pouch.Material.Content.Name
+    constexpr uint32_t MaterialCountsHash = 0xde2d8500; // Pouch.Material.Content.StockNum
+    constexpr uint32_t ArmorNamesHash = 0x754e8549;     // Pouch.Armor.Content.Name
+
     // Values of an enum are the hash of their name.
     constexpr uint32_t ClearValue = 1654019904; // "Clear": a shrine completed, a Korok taken to its friend
     constexpr uint32_t OpenValue = 404286466;   // "Open": a lightroot lit
@@ -33,6 +40,9 @@ namespace SaveParser
         uint32_t playtime = 0;
         bool hasPosition = false;
         float position[3] = {0.0f, 0.0f, 0.0f};
+        int rupees = 0;
+        std::map<std::string, int> materials;
+        std::unordered_set<uint32_t> armor; // the flags of having them ("IsGet.<code>") of the pieces in the pouch
 
         // The value of a flag, 0 when the save does not have it
         uint32_t Value(uint32_t hash) const;

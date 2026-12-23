@@ -5,6 +5,7 @@
 #include <glm/vec2.hpp>
 
 #include "ObjectTypes.h"
+#include "TypeInfo.h"
 
 class TexturedQuad;
 
@@ -41,7 +42,7 @@ private:
     int m_Rows = 1;
     int m_Selected = 0; // a cell
     Data::Layer m_Layer = Data::Layer::Surface;
-    TexturedQuad* m_Icons[Data::TypeCount] = {};
+    TexturedQuad* m_Icons[Data::TypeCount][Data::MostLooks] = {}; // the chests have two, side by side
     int m_FoundCount[Data::TypeCount] = {};
     int m_TotalCount[Data::TypeCount] = {};
     int m_PrevTouchCount = 0;

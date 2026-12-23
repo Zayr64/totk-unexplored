@@ -13,7 +13,7 @@ namespace
 {
     const char* Header = "TOTK_COMPANION_MANUAL_PROGRESS";
     // A new type of object raises it: a release without the type then leaves the file as it is.
-    const int Version = 1;
+    const int Version = 2;
     const char* FilePath = APP_FOLDER "/manual_progress.dat";
     std::vector<ManualProgress::Entry> entries;
     bool dirty = false;

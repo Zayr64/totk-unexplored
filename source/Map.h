@@ -38,11 +38,17 @@ namespace Map
     void StepStack(int step);    // +1/-1 through the icons over the one whose card is open
     void MarkSelectedObjectFound();
     void CloseInfoPanels();
+    // The places where a piece of armor can be got now, nearest to Link first. B on them goes back to where the map was,
+    // and to the section that asked: TakeTripBack, true once.
+    void ShowArmor(int piece);
+    bool TakeTripBack();
 
     // Where the progress shown comes from ("Save (dot) 24/11 16:11", "Save copy (dot) 24/11 16:11").
     std::string SourceText(glm::vec3& dotColor, bool& hasDot, bool brief = false);
     // "1 of 3" while the open card is one of several icons over each other; empty otherwise.
     std::string StackRankText();
+    // Which of the icons of its type an object has now.
+    int LookOf(int object);
     // Found only because the user marked it (the save shown is a copy).
     bool IsManuallyMarked(int object);
     bool NoticeOpen();
@@ -72,6 +78,7 @@ namespace Map
     extern glm::vec2 m_CameraPosition;
 
     extern Data::Layer m_Layer;
+    extern bool m_HeroPath; // drawn
     extern std::vector<bool> m_Found; // of each of Data::Objects(), by the save or by the user
 
     extern Legend* m_Legend;

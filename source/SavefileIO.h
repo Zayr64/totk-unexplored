@@ -1,12 +1,14 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include <switch.h>
 
 #include "SaveLoadDecision.h"
+#include "HeroPath.h"
 #include "SaveParser.h"
 
 // The save of the game: which slot, read from the console with the game closed, or from the copy the app keeps on the
@@ -23,6 +25,8 @@ namespace SavefileIO
         bool newerUnread = false; // a newer save than this one could not be read
         uint32_t saveTime = 0; // when that save was made (its copy, when the save has no date); 0 = unknown
         std::vector<bool> found; // of each of Data::Objects()
+        std::shared_ptr<const SaveParser::Save> save; // for what the cards tell: with loadedSavefile, never empty
+        std::shared_ptr<const HeroPath::Path> path;   // empty when the save has none
         bool hasPlayerPosition = false;
         float playerX = 0.0f, playerHeight = 0.0f, playerZ = 0.0f;
     };

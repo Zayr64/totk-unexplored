@@ -25,6 +25,9 @@ namespace Data
         uint64_t guid = 0;  // those without a flag of their own: their id in the save's list, 0: has a flag
         Point position;
         std::string name;   // its own name, or the kind of puzzle of a Korok; empty for the others
+        int detail = -1; // of a chest or a quest: which one of Chests::Rare() or Quests::All()
+        int step = -1;   // of a quest in progress: of which step, and of which of its markers (-1: for when none shows)
+        int marker = -1;
         std::vector<Point> path; // of a Korok: from the friend to carry (or the start of a race) to its end, or the flowers
 
         // What a mark made by hand is kept under: one per thing, the same in every version of the data.
@@ -36,6 +39,9 @@ namespace Data
 
     // Every object, by type in the order of ObjectType. Empty until Load.
     const std::vector<Object>& Objects();
+
+    // More objects, after those of the file
+    void Add(std::vector<Object> objects);
 
     // False, with what is wrong in `error`, when the file is not whole.
     bool Load(const std::string& path, std::string& error);

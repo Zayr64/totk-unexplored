@@ -1,7 +1,28 @@
 #include "ObjectState.h"
 
+#include "Chests.h"
+#include "Quests.h"
+
 bool ObjectState::IsFound(const Data::Object& object, const SaveParser::Save& save)
 {
+    if (object.type == Data::ObjectType::RareChest)
+    {
+        const Chests::Chest& chest = Chests::Rare()[object.detail];
+        return Chests::IsOpened(chest, save) || Chests::IsHad(chest, save);
+    }
+    if (object.type == Data::ObjectType::Quest)
+        return Quests::StepOf(Quests::All()[object.detail], save) != Quests::NotTaken;
+    if (object.type == Data::ObjectType::ActiveQuest)
+    {
+        const Quests::Quest& quest = Quests::All()[object.detail];
+        if (Quests::StepOf(quest, save) != object.step)
+            return true;
+        const Quests::Step& step = quest.steps[object.step];
+        if (object.marker < 0)
+            return Quests::HasMarker(step, save);
+        const Quests::Condition& hidden = step.markers[object.marker].hidden;
+        return !hidden.empty() && Quests::Holds(hidden, save);
+    }
     if (object.guid != 0)
         return save.ids.count(object.guid) != 0;
     const uint32_t value = save.Value(object.flag);
@@ -15,6 +36,22 @@ bool ObjectState::IsFound(const Data::Object& object, const SaveParser::Save& sa
     default:
         return value != 0 && (object.flag2 == 0 || save.Value(object.flag2) != 0);
     }
+}
+
+bool ObjectState::IsPending(const Data::Object& object, const SaveParser::Save& save)
+{
+    int opened = 0, total = 0;
+    return object.type == Data::ObjectType::Shrine && IsFound(object, save) &&
+           Chests::OfShrine(object.flag, save, opened, total) && opened < total;
+}
+
+int ObjectState::LookOf(const Data::Object& object, const SaveParser::Save& save)
+{
+    if (object.type == Data::ObjectType::RareChest)
+        return static_cast<int>(Chests::Rare()[object.detail].group);
+    if (object.type == Data::ObjectType::Quest)
+        return Quests::CanBeTaken(Quests::All()[object.detail], save) ? 0 : 1;
+    return 0;
 }
 
 bool ObjectState::HasFlags(const Data::Object& object, const SaveParser::Save& save)

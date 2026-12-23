@@ -170,12 +170,24 @@ namespace
             return false;
         const std::vector<Data::Object>& objects = Data::Objects();
         candidate.found.resize(objects.size());
-        int found = 0;
+        int found = 0, total = 0;
         for (size_t i = 0; i < objects.size(); ++i)
         {
             candidate.found[i] = ObjectState::IsFound(objects[i], *save);
+            if (objects[i].type == Data::ObjectType::ActiveQuest)
+                continue; // nothing to find
             found += candidate.found[i];
+            ++total;
         }
+        candidate.save = std::make_shared<SaveParser::Save>(*save);
+        auto path = std::make_shared<HeroPath::Path>();
+        const std::vector<uint8_t> footprint = ReadFile(slots.Folder(slot) + "/footprint.sav");
+        std::string error = "not there";
+        if (!footprint.empty() && HeroPath::Read(footprint.data(), footprint.size(), *path, error))
+            Log("Hero's Path: " + std::to_string(path->points) + " points in " + std::to_string(path->segments.size()) + " stretches");
+        else
+            Log("Hero's Path: footprint.sav: " + error);
+        candidate.path = path;
         candidate.loadedSavefile = true;
         candidate.loadedSlot = slot;
         candidate.saveTime = saveTime;
@@ -184,7 +196,7 @@ namespace
         candidate.playerX = save->position[0];
         candidate.playerHeight = save->position[1];
         candidate.playerZ = save->position[2];
-        Log("Found in the save: " + std::to_string(found) + " of " + std::to_string(objects.size()));
+        Log("Found in the save: " + std::to_string(found) + " of " + std::to_string(total));
         char position[64] = "none";
         if (save->hasPosition)
             snprintf(position, sizeof(position), "%.0f, %.0f, height %.0f", save->position[0], save->position[2], save->position[1]);
@@ -285,6 +297,9 @@ namespace
             Log("Copied the save to " + to);
         else
             Log("Copy failed: " + why);
+        why.clear();
+        if (access((from + "/footprint.sav").c_str(), R_OK) == 0 && !CopyFile(from + "/footprint.sav", to + "/footprint.sav", why))
+            Log("Copy of the Hero's Path failed: " + why);
     }
 }
 

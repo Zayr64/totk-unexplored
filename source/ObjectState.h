@@ -9,7 +9,15 @@
 namespace ObjectState
 {
     // Whether it is done: the shrine completed, the lightroot lit, the place found, the enemy defeated...
+    // A chest, when it was opened or its armor is had; a quest, when it was taken; the marker of a quest in progress, when
+    // it does not show now.
     bool IsFound(const Data::Object& object, const SaveParser::Save& save);
+
+    // Done, but with something left to go back for: a shrine with a chest not opened. The map still shows it.
+    bool IsPending(const Data::Object& object, const SaveParser::Save& save);
+
+    // Which of the icons of its type it has now (Data::IconOf): the group of a chest, whether a quest can be taken.
+    int LookOf(const Data::Object& object, const SaveParser::Save& save);
 
     // Whether the save has the flags of an object. A save of an older version of the game may not have those that came
     // later.

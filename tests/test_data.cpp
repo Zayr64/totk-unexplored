@@ -19,7 +19,7 @@ int main(int argc, char** argv)
     assert(Load(argv[1], error));
 
     // How many there are of each type, in the Depths, on the surface and in the sky
-    const std::array<std::array<int, LayerCount>, TypeCount> expected = {{
+    const std::array<std::array<int, LayerCount>, FileTypeCount> expected = {{
         {{0, 743, 57}}, {{0, 98, 2}}, {{0, 119, 33}}, {{120, 0, 0}}, {{0, 189, 8}}, {{0, 143, 4}}, {{0, 58, 0}},
         {{1, 35, 0}}, {{113, 204, 77}}, {{29, 40, 0}}, {{32, 55, 0}}, {{0, 4, 0}}, {{20, 1, 14}}, {{40, 0, 0}},
         {{1, 8, 5}}, {{0, 1, 19}}, {{0, 0, 31}}, {{0, 80, 1}}, {{11, 1, 0}}, {{34, 0, 0}}}};
@@ -46,7 +46,7 @@ int main(int argc, char** argv)
             object.type == ObjectType::HiddenKorok)
             assert(!object.name.empty());
     }
-    for (int type = 0; type < TypeCount; ++type)
+    for (int type = 0; type < FileTypeCount; ++type)
         for (int layer = 0; layer < LayerCount; ++layer)
             if (counts[type][layer] != expected[type][layer])
             {

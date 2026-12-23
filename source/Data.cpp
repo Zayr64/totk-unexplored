@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 
 #include <json.hpp>
@@ -17,7 +18,7 @@ namespace
                                  "chasms", "locations", "hinoxes", "taluses", "moldugas", "flux_constructs", "froxes",
                                  "gleeoks", "sages_wills", "old_maps", "addison_signposts", "schema_stones",
                                  "yiga_schematics"};
-    static_assert(sizeof(Lists) / sizeof(Lists[0]) == Data::TypeCount, "Every type has a list");
+    static_assert(sizeof(Lists) / sizeof(Lists[0]) == Data::FileTypeCount, "Every type of the file has a list");
 
     // The app is built without exceptions: everything is looked at before it is read.
     bool ReadPoint(const Json& entry, const char* key, Data::Point& out)
@@ -102,6 +103,11 @@ const std::vector<Data::Object>& Data::Objects()
     return s_Objects;
 }
 
+void Data::Add(std::vector<Object> objects)
+{
+    s_Objects.insert(s_Objects.end(), std::make_move_iterator(objects.begin()), std::make_move_iterator(objects.end()));
+}
+
 bool Data::Load(const std::string& path, std::string& error)
 {
     s_Objects.clear();
@@ -118,7 +124,7 @@ bool Data::Load(const std::string& path, std::string& error)
         error = path + " is not whole";
         return false;
     }
-    for (int type = 0; type < TypeCount; ++type)
+    for (int type = 0; type < FileTypeCount; ++type)
     {
         const auto list = data.find(Lists[type]);
         if (list == data.end() || !list->is_array() || list->empty())

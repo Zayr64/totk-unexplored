@@ -17,7 +17,7 @@
 namespace
 {
     constexpr int Columns = 2;
-    constexpr int MostRows = 8; // the surface has 16 types
+    constexpr int MostRows = 10; // the surface has 19 types
     constexpr float ColumnGap = 12.0f;
     constexpr float RowGap = 5.0f;
     constexpr float TopMargin = 18.0f;
@@ -26,7 +26,7 @@ namespace
     // As wide as those of the BotW Companion, two in the width of a panel
     float ColumnWidth()
     {
-        return (Ui::PanelInner() - ColumnGap) / Columns;
+        return (Ui::PanelInner() - ColumnGap) / 2.0f;
     }
 
     // As tall in every layer, whatever its number of types
@@ -41,19 +41,26 @@ Legend::Legend()
 {
     for (int type = 0; type < Data::TypeCount; ++type)
     {
-        TexturedQuad* icon = m_Icons[type] = new TexturedQuad();
-        icon->Create(Data::InfoOf(static_cast<Data::ObjectType>(type)).icon);
-        icon->m_ProjectionMatrix = Ui::Projection();
-        if (icon->m_Texture && icon->m_Texture->m_Height > 0)
-            icon->m_Scale = 27.0f / static_cast<float>(icon->m_Texture->m_Height);
+        // Those of the quests are one icon in two colours: the first is enough
+        const Data::ObjectType which = static_cast<Data::ObjectType>(type);
+        const int looks = which == Data::ObjectType::RareChest ? Data::LooksOf(which) : 1;
+        for (int look = 0; look < looks; ++look)
+        {
+            TexturedQuad* icon = m_Icons[type][look] = new TexturedQuad();
+            icon->Create(Data::IconOf(which, look));
+            icon->m_ProjectionMatrix = Ui::Projection();
+            if (icon->m_Texture && icon->m_Texture->m_Height > 0)
+                icon->m_Scale = (looks > 1 ? 25.0f : 27.0f) / static_cast<float>(icon->m_Texture->m_Height);
+        }
     }
     SetLayer(Data::Layer::Surface);
 }
 
 Legend::~Legend()
 {
-    for (TexturedQuad* icon : m_Icons)
-        delete icon;
+    for (TexturedQuad*(&looks)[Data::MostLooks] : m_Icons)
+        for (TexturedQuad* icon : looks)
+            delete icon;
 }
 
 float Legend::Width() const
@@ -141,10 +148,21 @@ void Legend::Count()
     std::fill(std::begin(m_FoundCount), std::end(m_FoundCount), 0);
     std::fill(std::begin(m_TotalCount), std::end(m_TotalCount), 0);
     const std::vector<Data::Object>& objects = Data::Objects();
+    int quest = -1; // those of a quest are one after the other
     for (size_t i = 0; i < objects.size(); ++i)
     {
         if (objects[i].layer != m_Layer)
             continue;
+        if (objects[i].type == Data::ObjectType::ActiveQuest)
+        {
+            // How many are in progress with a marker in this layer, whatever the number of its markers
+            if (!Map::m_Found[i] && objects[i].detail != quest)
+            {
+                quest = objects[i].detail;
+                ++m_TotalCount[static_cast<int>(objects[i].type)];
+            }
+            continue;
+        }
         const int type = static_cast<int>(objects[i].type);
         ++m_TotalCount[type];
         m_FoundCount[type] += Map::m_Found[i];
@@ -159,7 +177,9 @@ void Legend::Render()
         DrawCell(m_Cells[i], static_cast<int>(i) == m_Selected);
     Ui::FlushShapes();
     for (const Cell& cell : m_Cells)
-        m_Icons[static_cast<int>(cell.type)]->Render();
+        for (TexturedQuad* icon : m_Icons[static_cast<int>(cell.type)])
+            if (icon != nullptr)
+                icon->Render();
 }
 
 void Legend::DrawCell(const Cell& cell, bool selected)
@@ -174,24 +194,31 @@ void Legend::DrawCell(const Cell& cell, bool selected)
     shapes.AddRoundedRect(left, bottom, right, top, RowRadius, on ? SwitchStyle::TileOn : SwitchStyle::TileOff);
     SwitchStyle::Toggle(shapes, right - 9.0f, top - 10.0f, on);
     const int found = m_FoundCount[type], total = m_TotalCount[type];
-    Ui::ProgressBar(left + 10.0f, bottom + 6.0f, ColumnWidth() - 20.0f, 3.0f,
-                    total > 0 ? static_cast<float>(found) / static_cast<float>(total) : 0.0f,
-                    on ? SwitchStyle::Cyan : Ui::Colors::TextDim);
+    const bool number = cell.type == Data::ObjectType::ActiveQuest; // not a part of a whole
 
     // Icon and count on the first line, the name under them. A type that is off looks faded.
-    TexturedQuad& icon = *m_Icons[type];
-    icon.m_Position = glm::vec2(left + 22.0f, top - 19.0f);
-    icon.m_Tint = glm::vec4(1.0f, 1.0f, 1.0f, on ? 1.0f : 0.4f);
+    const float line = 14.0f; // the middle of the first line
+    float textLeft = left + 40.0f;
+    for (int look = 0; look < Data::MostLooks && m_Icons[type][look] != nullptr; ++look)
+    {
+        m_Icons[type][look]->m_Position = glm::vec2(left + 22.0f + 12.0f * look, top - line);
+        m_Icons[type][look]->m_Tint = glm::vec4(1.0f, 1.0f, 1.0f, on ? 1.0f : 0.4f);
+        textLeft = left + 40.0f + 9.0f * look;
+    }
     const glm::vec3& color = on ? Ui::Colors::Text : Ui::Colors::TextDim;
     // Until the save is read there is nothing to count
-    const std::string count = SavefileIO::CurrentState.loadedSavefile ? std::to_string(found) + "/" + std::to_string(total) : "-";
+    const std::string count = !SavefileIO::CurrentState.loadedSavefile ? "-"
+                              : number ? std::to_string(total)
+                                       : std::to_string(found) + "/" + std::to_string(total);
     const std::string name = Data::InfoOf(cell.type).plural;
+    const float nameWidth = Ui::TextWidth(name, Ui::SmallText), room = ColumnWidth() - 20.0f;
+    const float nameScale = Ui::SmallText * std::min(1.0f, room / nameWidth); // the longest is a little smaller
 #ifdef COMPANION_LOG_CARDS
-    if (Ui::TextWidth(name, Ui::SmallText) > ColumnWidth() - 20.0f)
-        printf("CELLOVER\t%.1f\t%.1f\t%s\n", Ui::TextWidth(name, Ui::SmallText), ColumnWidth() - 20.0f, name.c_str());
+    if (nameWidth > room * 1.05f)
+        printf("CELLOVER\t%.1f\t%.1f\t%s\n", nameWidth, room, name.c_str());
 #endif
-    Ui::Text(count, glm::vec2(left + 40.0f, top - 26.0f), 0.38f, color);
-    Ui::Text(name, glm::vec2(left + 10.0f, top - 44.0f), Ui::SmallText, color);
+    Ui::Text(count, glm::vec2(textLeft, top - line - 7.0f), 0.38f, color);
+    Ui::Text(name, glm::vec2(left + 10.0f, top - 37.0f), nameScale, color);
 }
 
 bool Legend::IsPositionOn(const glm::vec2& position) const

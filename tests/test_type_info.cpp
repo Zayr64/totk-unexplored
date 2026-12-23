@@ -30,16 +30,19 @@ int main(int argc, char** argv)
     {
         const TypeInfo& info = InfoOf(static_cast<ObjectType>(type));
         assert(exists(info.icon) && *info.plural && *info.singular && *info.done);
+        assert(LooksOf(static_cast<ObjectType>(type)) <= MostLooks && IconOf(static_cast<ObjectType>(type), 0) == std::string(info.icon));
+        for (int look = 0; look < LooksOf(static_cast<ObjectType>(type)); ++look)
+            assert(exists(IconOf(static_cast<ObjectType>(type), look)));
     }
     std::string error;
     assert(Load(romfs + "/map_data.json", error));
     for (int layer = 0; layer < LayerCount; ++layer)
     {
         assert(exists(LayerIcon(static_cast<Layer>(layer))) && *LayerName(static_cast<Layer>(layer)));
-        // The legend has room for the types of any layer: two columns of eight
+        // The legend has room for the types of any layer, with the three of the files on the SD card
         bool present[TypeCount] = {};
         for (const Object& object : Objects())
             present[static_cast<int>(object.type)] |= object.layer == static_cast<Layer>(layer);
-        assert(std::count(present, present + TypeCount, true) <= 16);
+        assert(std::count(present, present + TypeCount, true) + TypeCount - FileTypeCount <= 20);
     }
 }

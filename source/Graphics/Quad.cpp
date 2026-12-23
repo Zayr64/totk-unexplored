@@ -100,9 +100,15 @@ void Quad::Render()
     m_Shader.Unbind();
 }
 
+void Quad::Destroy()
+{
+    m_Mesh.Destroy();
+    m_Shader.Delete();
+}
+
 Quad::~Quad()
 {
-    m_Shader.Delete();
+    Destroy();
 }
 
 Shader Quad::m_Shader;
@@ -160,10 +166,11 @@ void TexturedQuad::Create(const std::string& texturePath, glm::vec2 bottomLeft, 
             in vec2 passTextureCoord;
 
             uniform sampler2D tex;
+            uniform vec4 u_Tint = vec4(1.0);
 
             void main()
             {
-                color = texture(tex, passTextureCoord);
+                color = texture(tex, passTextureCoord) * u_Tint;
 
                 if (color.a == 0.0)
                     discard;
@@ -180,7 +187,6 @@ void TexturedQuad::Create(const std::string& texturePath, glm::vec2 bottomLeft, 
 
     const glm::vec2* texCoords = BasicVertices::Quad::TextureCoordinates;
 
-    m_Mesh.Clear();
     m_Mesh.AddVertex(TextureVertex(bottomLeft, texCoords[0]));
     m_Mesh.AddVertex(TextureVertex(bottomRight, texCoords[1]));
     m_Mesh.AddVertex(TextureVertex(topRight, texCoords[2]));
@@ -194,25 +200,10 @@ void TexturedQuad::Create(const std::string& texturePath, glm::vec2 bottomLeft, 
     m_Mesh.Update();
 }
 
-void TexturedQuad::UpdateTexture(const std::string& texturePath)
-{
-    UpdateTexture(new Texture2D(texturePath));
-}
-
-void TexturedQuad::UpdateTexture(Texture2D* texture)
-{
-    if (m_Texture)
-        delete m_Texture;
-
-    m_Texture = texture;
-    m_Mesh.m_Texture = m_Texture;
-}
-
 void TexturedQuad::Render()
 {
-    if (!m_Texture) return;
-    
     m_Shader.Bind();
+    m_Shader.SetUniform("tex", 0);
 
     glm::mat4 emptyMat(1.0f);
 
@@ -229,18 +220,27 @@ void TexturedQuad::Render()
 
     m_Shader.SetUniform("u_ModelMatrix", modelMatrix);
     m_Shader.SetUniform("u_Scale", m_Scale);
+    m_Shader.SetUniform("u_Tint", m_Tint);
 
     m_Mesh.Render();
 
     m_Shader.Unbind();
 }
 
+void TexturedQuad::Destroy()
+{
+    // Not the shader: every TexturedQuad draws with it, and with it gone none did until another was created
+    m_Mesh.Destroy();
+    if (m_Texture)
+    {
+        delete m_Texture;
+        m_Texture = nullptr;
+    }
+}
+
 TexturedQuad::~TexturedQuad()
 {
-    m_Shader.Delete();
-    
-    if (m_Texture)
-        delete m_Texture;
+    Destroy();
 }
 
 Shader TexturedQuad::m_Shader;

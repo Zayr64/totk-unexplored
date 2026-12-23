@@ -1,415 +1,143 @@
 #include "Data.h"
 
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+
 #include <json.hpp>
 
-#include <iostream>
-#include <map>
-#include <vector>
-#include <fstream>
-
-#include "Log.h"
-
-using namespace Data;
-
-namespace Data
+namespace
 {
-    Object::Object() {};
-    Object::Object(uint32_t completionHash, glm::vec3 position, std::string displayName)
-    {
-        m_CompletionHash = completionHash;
-        m_Position = position;
+    using Json = nlohmann::json;
 
-        m_DisplayName = displayName;
+    std::vector<Data::Object> s_Objects;
+
+    // The lists of the file, in the order of ObjectType
+    const char* const Lists[] = {"hidden_koroks", "carry_koroks", "shrines", "lightroots", "caves", "bubbuls", "wells",
+                                 "chasms", "locations", "hinoxes", "taluses", "moldugas", "flux_constructs", "froxes",
+                                 "gleeoks", "sages_wills", "old_maps", "addison_signposts", "schema_stones",
+                                 "yiga_schematics"};
+    static_assert(sizeof(Lists) / sizeof(Lists[0]) == Data::TypeCount, "Every type has a list");
+
+    // The app is built without exceptions: everything is looked at before it is read.
+    bool ReadPoint(const Json& entry, const char* key, Data::Point& out)
+    {
+        if (!entry.is_object())
+            return false;
+        const auto point = entry.find(key);
+        if (point == entry.end() || !point->is_object())
+            return false;
+        float* const values[] = {&out.x, &out.height, &out.z};
+        const char* const names[] = {"x", "y", "z"};
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto value = point->find(names[i]);
+            if (value == point->end() || !value->is_number())
+                return false;
+            *values[i] = value->get<float>();
+        }
+        return true;
     }
 
-    KorokPath::KorokPath(uint32_t belongsToCompletionHash, std::vector<glm::vec3> points)
+    uint32_t ReadHash(const Json& entry, const char* key)
     {
-        m_BelongsToCompletionHash = m_BelongsToCompletionHash;
-        m_Points = points; 
+        const auto value = entry.find(key);
+        return value != entry.end() && value->is_number_unsigned() ? value->get<uint32_t>() : 0;
     }
 
-    Korok::Korok(uint32_t completionHash, glm::vec3 position, bool isPair, std::string korokType)
+    std::string ReadText(const Json& entry, const char* key)
     {
-        m_CompletionHash = completionHash;
-        m_Position = position;
-
-        m_IsPair = isPair;
-        m_KorokType = korokType;
+        const auto value = entry.find(key);
+        return value != entry.end() && value->is_string() ? value->get<std::string>() : std::string();
     }
 
-    /*Cave::Cave(uint32_t completionHash, glm::vec3 position, const std::string& displayName, uint32_t bubbulDefeatedHash)
+    bool ReadObject(const Json& entry, Data::ObjectType type, Data::Object& out)
     {
-        m_CompletionHash = completionHash;
-        m_Position = position;
+        out.type = type;
+        out.flag = ReadHash(entry, "completion_hash");
+        out.flag2 = ReadHash(entry, "completion_hash2");
+        const std::string guid = ReadText(entry, "guid_hash");
+        out.guid = guid.empty() ? 0 : std::strtoull(guid.c_str(), nullptr, 10);
+        if ((out.flag == 0) == (out.guid == 0) || !ReadPoint(entry, "position", out.position))
+            return false;
 
-        m_DisplayName = displayName;
+        const std::string layer = ReadText(entry, "layer");
+        out.layer = layer == "Sky"      ? Data::Layer::Sky
+                    : layer == "Surface" ? Data::Layer::Surface
+                    : layer == "Depths"  ? Data::Layer::Depths
+                                         : Data::LayerForHeight(out.position.height);
 
-        m_BubbulDefeatedHash = bubbulDefeatedHash;
-    }*/
+        const bool korok = type == Data::ObjectType::HiddenKorok || type == Data::ObjectType::CarryKorok;
+        out.name = ReadText(entry, korok ? "type" : "display_name");
+        const auto path = entry.find("path");
+        if (path == entry.end() || path->is_null())
+            return true;
+        if (!path->is_object())
+            return false;
+        const auto flowers = path->find("flowers");
+        if (flowers == path->end())
+        {
+            out.path.resize(2);
+            return ReadPoint(*path, "start", out.path[0]) && ReadPoint(*path, "end", out.path[1]);
+        }
+        if (!flowers->is_array())
+            return false;
+        for (const Json& flower : *flowers)
+        {
+            out.path.emplace_back();
+            if (!ReadPoint(flower, "position", out.path.back()))
+                return false;
+        }
+        return true;
+    }
 }
 
-void Data::LoadFromJSON(const std::string& filepath)
+Data::Layer Data::LayerForHeight(float height)
 {
-    Log("loading");
-    using namespace nlohmann;
+    return height >= 750.0f ? Layer::Sky : height < -50.0f ? Layer::Depths : Layer::Surface;
+}
 
-    std::ifstream file(filepath);
-    std::stringstream strStream;
-    strStream << file.rdbuf();
-    std::string fileContents = strStream.str();
+const std::vector<Data::Object>& Data::Objects()
+{
+    return s_Objects;
+}
 
-    file.close();
-
-    json fileData = json::parse(fileContents);
-
-    auto ParseJSONPosition = [] (json& position) -> glm::vec3 {
-        return glm::vec3((float)position["x"], (float)position["y"], (float)position["z"]);
-    };
-
-    // zayr: optional second flag (both must be set) and fixed layer
-    auto ReadExtras = [] (Object* obj, json& entry) {
-        if (entry.contains("completion_hash2"))
-            obj->m_CompletionHash2 = uint32_t(entry["completion_hash2"]);
-        if (entry.contains("layer"))
+bool Data::Load(const std::string& path, std::string& error)
+{
+    s_Objects.clear();
+    std::ifstream file(path, std::ios::binary);
+    std::ostringstream text;
+    if (!file.is_open() || !(text << file.rdbuf()))
+    {
+        error = "could not read " + path;
+        return false;
+    }
+    const Json data = Json::parse(text.str(), nullptr, false);
+    if (data.is_discarded() || !data.is_object())
+    {
+        error = path + " is not whole";
+        return false;
+    }
+    for (int type = 0; type < TypeCount; ++type)
+    {
+        const auto list = data.find(Lists[type]);
+        if (list == data.end() || !list->is_array() || list->empty())
         {
-            std::string layer = entry["layer"];
-            obj->m_Layer = layer == "Depths" ? 0 : (layer == "Sky" ? 2 : 1);
+            error = std::string("no list of ") + Lists[type];
+            s_Objects.clear();
+            return false;
         }
-    };  
-
-    Log("shrines");
-    // Shrines
-    for (auto& entry : fileData["shrines"])
-    {
-        Object* obj = new Object(
-            uint32_t(entry["completion_hash"]), 
-            ParseJSONPosition(entry["position"]),
-            std::string(entry["display_name"])
-        );
-
-        ReadExtras(obj, entry);
-
-        m_Objects[ObjectType::Shrine].push_back(obj);
-    }
-
-    // Lightroots
-    for (auto& entry : fileData["lightroots"])
-    {
-        Object* obj = new Object(
-            uint32_t(entry["completion_hash"]), 
-            ParseJSONPosition(entry["position"]),
-            std::string(entry["display_name"])
-        );
-
-        m_Objects[ObjectType::Lightroot].push_back(obj);
-    }
-
-    // Single koroks
-    for (auto& entry : fileData["hidden_koroks"])
-    {
-        Korok* obj = new Korok(
-            uint32_t(entry["completion_hash"]), 
-            ParseJSONPosition(entry["position"]), 
-            false, // single korok
-            std::string(entry["type"])
-        );
-
-        if (entry.contains("path"))
+        for (const Json& entry : *list)
         {
-            // Korok with Start -> End
-            if (entry["path"].contains("start") && entry["path"].contains("end")) 
+            Object object;
+            if (!entry.is_object() || !ReadObject(entry, static_cast<ObjectType>(type), object))
             {
-                glm::vec3 start = ParseJSONPosition(entry["path"]["start"]);
-                glm::vec3 end = ParseJSONPosition(entry["path"]["end"]);
-
-                obj->m_Path = new KorokPath(obj->m_CompletionHash, { start, end });
+                error = std::string("a bad entry in ") + Lists[type];
+                s_Objects.clear();
+                return false;
             }
-            else if (entry["path"].contains("flowers"))
-            {
-                // Iterate flowers in order
-                std::vector<glm::vec3> points;
-                for (auto& flower : entry["path"]["flowers"])
-                {
-                    points.push_back(ParseJSONPosition(flower["position"]));
-                }
-
-                obj->m_Path = new KorokPath(obj->m_CompletionHash, points);
-            }
-        }
-
-        ReadExtras(obj, entry);
-
-        m_Objects[ObjectType::HiddenKorok].push_back((Object*)obj);
-    }
-    
-    // Carry koroks
-    for (auto& entry : fileData["carry_koroks"])
-    {
-        Korok* obj = new Korok(
-            uint32_t(entry["completion_hash"]), 
-            ParseJSONPosition(entry["position"]), 
-            true, // carry korok
-            std::string(entry["type"])
-        );
-
-        if (entry.contains("path"))
-        {
-            // Korok with Start -> End
-            if (entry["path"].contains("start") && entry["path"].contains("end")) 
-            {
-                glm::vec3 start = ParseJSONPosition(entry["path"]["start"]);
-                glm::vec3 end = ParseJSONPosition(entry["path"]["end"]);
-
-                obj->m_Path = new KorokPath(obj->m_CompletionHash, { start, end });
-            }
-        }
-
-        ReadExtras(obj, entry);
-
-        m_Objects[ObjectType::CarryKorok].push_back((Object*)obj);
-    }
-
-    // Bubbuls
-    for (auto& entry : fileData["bubbuls"])
-    {
-        Object* obj = new Object(
-            uint32_t(entry["completion_hash"]), 
-            ParseJSONPosition(entry["position"]),
-            std::string(entry["display_name"]) 
-        );
-
-        m_Objects[ObjectType::Bubbul].push_back(obj);
-    }
-
-    Log("locations");
-    // Locations
-    for (auto& entry : fileData["locations"])
-    {
-        Object* obj = new Object(
-            uint32_t(entry["completion_hash"]), 
-            ParseJSONPosition(entry["position"]),
-            std::string(entry["display_name"])
-        );
-
-        ReadExtras(obj, entry);
-
-        m_Objects[ObjectType::Location].push_back(obj);
-    }
-
-    // Caves
-    Log("caves");
-    for (auto& entry : fileData["caves"])
-    {
-        // Skip duplicates
-        //if (ObjectExists(ObjectType::Cave, uint32_t(entry["completion_hash"])))
-          //  continue;
-
-        Object* obj = new Object(
-            uint32_t(entry["completion_hash"]), 
-            ParseJSONPosition(entry["position"]),
-            std::string(entry["display_name"])
-        );
-
-        ReadExtras(obj, entry);
-
-        m_Objects[ObjectType::Cave].push_back(obj);
-    }
-
-    // Wells
-    Log("well");
-    for (auto& entry : fileData["wells"])
-    {
-        Object* obj = new Object(
-            uint32_t(entry["completion_hash"]), 
-            ParseJSONPosition(entry["position"]),
-            std::string(entry["display_name"])
-        );
-
-        ReadExtras(obj, entry);
-
-        m_Objects[ObjectType::Well].push_back(obj);   
-    }
-
-    // Chasms
-    Log("chasm");
-    for (auto& entry : fileData["chasms"])
-    {
-        Object* obj = new Object(
-            uint32_t(entry["completion_hash"]), 
-            ParseJSONPosition(entry["position"]),
-            std::string(entry["display_name"])
-        );
-
-        ReadExtras(obj, entry);
-
-        m_Objects[ObjectType::Chasm].push_back(obj);
-    }
-
-    // Bosses
-    std::string bosses[] = { "hinoxes", "taluses", "moldugas", "flux_constructs", "froxes", "gleeoks" };
-    for (int i = 0; i < 6; i++)
-    {
-        for (auto& entry : fileData[bosses[i]])
-        {
-            Object* obj = new Object(
-                uint32_t(entry["completion_hash"]), 
-                ParseJSONPosition(entry["position"])
-            );  
-
-            // :)
-            m_Objects[ObjectType((int)ObjectType::Hinox + i)].push_back(obj);
+            s_Objects.push_back(std::move(object));
         }
     }
-
-    // Old maps
-    Log("old mpa");
-    for (auto& entry : fileData["old_maps"])
-    {
-        Object* obj = new Object(
-            uint32_t(entry["completion_hash"]), 
-            ParseJSONPosition(entry["position"])
-        );
-
-        m_Objects[ObjectType::OldMap].push_back(obj);
-    }
-
-    // Sages wills
-    Log("sagesw");
-    for (auto& entry : fileData["sages_wills"])
-    {
-        Object* obj = new Object(
-            0,
-            ParseJSONPosition(entry["position"])
-        );
-
-        obj->m_CompletionGuid = std::stoul(std::string(entry["guid_hash"]));
-
-        m_Objects[ObjectType::SagesWill].push_back(obj);
-    }
-
-    // Addison signposts
-    Log("addison");
-    for (auto& entry : fileData["addison_signposts"])
-    {
-        Object* obj = new Object(
-            0,
-            ParseJSONPosition(entry["position"])
-        );
-
-        obj->m_CompletionGuid = std::stoul(std::string(entry["guid_hash"]));
-
-        m_Objects[ObjectType::AddisonSign].push_back(obj);
-    }
-
-    // Schema stones
-    Log("schema");
-    for (auto& entry : fileData["schema_stones"])
-    {
-        Object* obj = new Object(
-            uint32_t(entry["completion_hash"]), 
-            ParseJSONPosition(entry["position"]),
-            std::string(entry["display_name"])
-        );
-
-        m_Objects[ObjectType::SchemaStone].push_back(obj);
-    }
-    // Yiga schematics
-    for (auto& entry : fileData["yiga_schematics"])
-    {
-        Object* obj = new Object(
-            uint32_t(entry["completion_hash"]), 
-            ParseJSONPosition(entry["position"]),
-            std::string(entry["display_name"])
-        );
-
-        m_Objects[ObjectType::YigaSchematic].push_back(obj);
-    }
-
-    // Logging
-    for (int i = 0; i < (int)ObjectType::Count; i++)
-    {
-        std::cout << "Object " << i << ": " <<  m_Objects[ObjectType(i)].size() << " entries\n";
-    }
+    return true;
 }
-
-void Data::UnloadData()
-{
-    for (int i = 0; i < (int)ObjectType::Count; i++)
-    {
-        for (auto entry : m_Objects[ObjectType(i)])
-        {
-            // Delete korok paths if they exists
-            ObjectType type = ObjectType(i);
-            if (type == ObjectType::HiddenKorok || type == ObjectType::CarryKorok)
-            {
-                Data::Korok* korok = (Data::Korok*)entry;
-                if (korok->m_Path)
-                    delete korok->m_Path;
-            }
-
-            if (entry != nullptr)
-                delete entry;
-        }
-    }
-}
-
-Data::Object* Data::GetObjectByHash(ObjectType type, uint32_t hash)
-{
-    for (auto entry : m_Objects[type])
-    {
-        if (entry->m_CompletionHash == hash)
-            return entry;        
-    }
-
-    return nullptr;
-}
-std::vector<Object*> Data::GetObjectsByHash(ObjectType type, uint32_t hash)
-{
-    std::vector<Object*> found;
-    for (auto entry : m_Objects[type])
-    {
-        if (entry->m_CompletionHash == hash)
-            found.push_back(entry);    
-    }
-
-    return found;
-}
-
-Data::Object* Data::GetObjectByGuid(ObjectType type, uint64_t guid)
-{
-    for (auto entry : m_Objects[type])
-    {
-        if (entry->m_CompletionGuid == guid)
-            return entry;        
-    }
-
-    return nullptr;
-}
-
-bool Data::ObjectExists(ObjectType type, uint32_t hash)
-{
-    return GetObjectByHash(type, hash) != nullptr;
-}
-
-bool Data::ObjectExistsByGuid(ObjectType type, uint64_t guid)
-{
-    return GetObjectByGuid(type, guid) != nullptr;
-}
-
-std::unordered_map<Data::ObjectType, std::vector<Data::Object*>> Data::m_Objects;
-
-/*
-Data::Korok Data::Koroks;
-
-Data::ObjectWithName Data::Shrines;
-Data::ObjectWithName Data::Lightroots;
-
-Data::Cave Data::Caves; 
-Data::ObjectWithName Data::Wells; 
-
-Data::Object Data::Hinoxes;
-Data::Object Data::Taluses;
-Data::Object Data::Moldugas;
-Data::Object Data::FluxConstructs;
-Data::Object Data::Froxes;
-Data::Object Data::Gleeoks;*/

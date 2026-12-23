@@ -21,6 +21,7 @@ public:
 	Mesh(std::vector<VertexT>& vertices);
 
 	void CreateVao();
+	void Destroy();
 
     void CreateEmptyBuffer();
 
@@ -90,6 +91,20 @@ void Mesh<VertexT>::CreateVao()
 }
 
 template <typename VertexT>
+void Mesh<VertexT>::Destroy()
+{
+	if (m_Vao != 0)
+		glDeleteVertexArrays(1, &m_Vao);
+	if (m_Vbo != 0)
+		glDeleteBuffers(1, &m_Vbo);
+	if (m_Ebo != 0)
+		glDeleteBuffers(1, &m_Ebo);
+	m_Vao = 0;
+	m_Vbo = 0;
+	m_Ebo = 0;
+}
+
+template <typename VertexT>
 void Mesh<VertexT>::CreateEmptyBuffer()
 {
     // Allocate buffer
@@ -133,10 +148,14 @@ void Mesh<VertexT>::UpdateVertices(const std::vector<VertexT>& vertices)
 		glGenBuffers(1, &m_Ebo);
 
 	glBindBuffer(GL_ARRAY_BUFFER, m_Vbo);
-    if (m_UseDynamicBuffer)
+	if (m_UseDynamicBuffer)
+	{
 	    glBufferSubData(GL_ARRAY_BUFFER, 0, vertices.size() * sizeof(VertexT), &vertices[0]);
+	}
     else
+    {
         glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(VertexT), &vertices[0], GL_STATIC_DRAW);
+    }
 
 	if (!m_Indices.empty())
 	{
@@ -285,10 +304,7 @@ const unsigned int Mesh<VertexT>::GetVao() { return m_Vao; }
 template <typename VertexT>
 Mesh<VertexT>::~Mesh()
 {
-	glDeleteVertexArrays(1, &m_Vao);
-
-	glDeleteBuffers(1, &m_Vbo);
-	glDeleteBuffers(1, &m_Ebo);
+	Destroy();
 }
 
 #endif

@@ -1,36 +1,31 @@
 #pragma once
 
-#include "Graphics/Quad.h"
+#include <string>
 
-#include "Data.h"
-#include "MapObject.h"
+#include <glm/vec2.hpp>
 
+class TexturedQuad;
+
+// The card of an object: what it is, its name, and that it is done when the save or the user says so.
 class ObjectInfo
 {
 public:
-    ObjectInfo();
-
-    void Update();
-    void Render(glm::mat4 projMat = glm::mat4(1.0f), glm::mat4 viewMat = glm::mat4(1.0f));
-    
-    void SetObject(MapObject* mapObject);
-    void SetOpen(bool open);
-
-    void SetPosition(glm::vec2 position);
-    glm::vec2 GetPosition();
-
     ~ObjectInfo();
 
-public:
-    const int Width = 350.0f;
-    const int m_Margin = 30.0f;
+    void Open(int object); // an index into Data::Objects()
+    void Close();
+    void Render();
+    bool IsPositionOn(const glm::vec2& position) const;
 
-    Quad m_Background;
-    TexturedQuad m_Icon;
+    bool IsOpen() const { return m_Object >= 0; }
+    int Object() const { return m_Object; }
 
-    std::string m_Text;
-    Data::ObjectType m_Type;
-    MapObject* m_MapObject;
+    // Its name, or its type when it has none of its own.
+    static std::string NameOf(int object);
 
-    bool m_IsOpen = false;
+    float m_LastBottom = 0.0f; // where the content ended when last drawn: the block's bottom for touches
+
+private:
+    int m_Object = -1;
+    TexturedQuad* m_Icon = nullptr;
 };

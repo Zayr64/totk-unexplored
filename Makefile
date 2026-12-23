@@ -38,26 +38,33 @@ include $(DEVKITPRO)/libnx/switch_rules
 #   NACP building is skipped as well.
 #---------------------------------------------------------------------------------
 
-APP_TITLE	:=	TotK Unexplored
-APP_AUTHOR	:=	BigBear
-APP_VERSION :=  1.0.4-zayr2
+APP_TITLE	:=	TotK Companion
+APP_AUTHOR	:=	Zayr64
+APP_VERSION	:=	0.1.0
 
-TARGET		:=	$(notdir $(CURDIR))
+TARGET		:=	totk-companion
 BUILD		:=	build
-SOURCES		:=	source source/Graphics source/UI source/Network
+SOURCES		:=	source source/Graphics
 DATA		:=	data
-INCLUDES	:=	include
+INCLUDES	:=	include source
 ROMFS		:=	romfs
+ICON		:=	icon.jpg
 
 #---------------------------------------------------------------------------------
 # options for code generation
 #---------------------------------------------------------------------------------
 ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 
-PKG_CONFIG	:=	$(DEVKITPRO)/portlibs/switch/bin/aarch64-none-elf-pkg-config
+PKG_CONFIG ?= aarch64-none-elf-pkg-config
+FREETYPE_CFLAGS := $(shell $(PKG_CONFIG) --cflags freetype2 2>/dev/null)
+FREETYPE_LIBS := $(shell $(PKG_CONFIG) --libs freetype2 2>/dev/null)
+ifeq ($(strip $(FREETYPE_CFLAGS)),)
+FREETYPE_CFLAGS := -I$(PORTLIBS)/include/freetype2
+FREETYPE_LIBS := -lfreetype -lbz2 -lpng16 -lz -lharfbuzz -lm
+endif
 
-CFLAGS	:=	-g -Wall -O2 -ffunction-sections \
-			$(ARCH) $(DEFINES) `$(PKG_CONFIG) --cflags freetype2`
+CFLAGS := -g -Wall -O2 -ffunction-sections \
+            $(ARCH) $(DEFINES) $(FREETYPE_CFLAGS) -DAPP_VERSION_TEXT=\"$(APP_VERSION)\"
 
 CFLAGS	+=	$(INCLUDE) -D__SWITCH__
 
@@ -66,7 +73,7 @@ CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LIBS	:= -lglad -lEGL -lglapi -ldrm_nouveau -lnx `$(PKG_CONFIG) --libs freetype2`
+LIBS := -lglad -lEGL -lglapi -ldrm_nouveau -lnx $(FREETYPE_LIBS)
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing

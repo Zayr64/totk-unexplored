@@ -1,93 +1,49 @@
 #pragma once
 
-#include <vector>
 #include <cstdint>
+#include <string>
+#include <vector>
+
 #include <switch.h>
-#include <thread>
 
-#include "Data.h"
+#include "SaveLoadDecision.h"
+#include "SaveParser.h"
 
-class SavefileIO
+// The save of the game: which slot, read from the console with the game closed, or from the copy the app keeps on the
+// SD card while the game is open.
+namespace SavefileIO
 {
-public:
-    static SavefileIO& Get();
-
-    bool LoadGamesave(bool loadMasterMode = false, bool chooseProfile = false);
-
-    uint32_t ReadU32(unsigned char* buffer, uint32_t offset);
-    uint64_t ReadU64(unsigned char* buffer, uint64_t offset);
-
-    int MountSavefile(bool openProfilePicker = false);
-    bool UnmountSavefile();
-
-    bool LoadBackup(bool masterMode = false);
-
-    uint32_t GetHashTableEnd(unsigned char* buffer, int fileSize);
-
-    uint32_t GetSavefilePlaytime(const std::string& filepath);
-    int GetMostRecentSavefile(const std::string& dir, bool masterMode = false); // Needs slash at end of dir
-
-    void CopySavefiles();
-    s32 CopyFile(const std::string &srcPath, const std::string &dstPath);
-
-    bool ParseFile(const char* filepath);
-
-    bool DirectoryExists(const std::string& filepath);
-    bool FileExists(const std::string& filepath);
-
-private:
-    SavefileIO() {};
-
-public:
-    struct LoadedData
+    struct SaveState
     {
-        std::unordered_map<Data::ObjectType, std::vector<Data::Object*>> found;
-        std::unordered_map<Data::ObjectType, std::vector<Data::Object*>> missing;
-
-        // std::vector<Data::Korok*> foundKoroks;
-        // std::vector<Data::Korok*> missingKoroks;
-        // std::vector<Data::ObjectWithName*> foundShrines;
-        // std::vector<Data::ObjectWithName*> missingShrines;
-        // std::vector<Data::ObjectWithName*> foundLightroots;
-        // std::vector<Data::ObjectWithName*> missingLightroots;
-        // std::vector<Data::Cave*> foundCaves;
-        // std::vector<Data::Cave*> missingCaves;
-        // std::vector<Data::ObjectWithName*> foundWells;
-        // std::vector<Data::ObjectWithName*> missingWells;
-        // //std::vector<Data::Location*> visitedLocations;
-        // //std::vector<Data::Location*> unexploredLocations;
-        // std::vector<Data::Object*> defeatedHinoxes;
-        // std::vector<Data::Object*> undefeatedHinoxes;
-        // std::vector<Data::Object*> defeatedTaluses;
-        // std::vector<Data::Object*> undefeatedTaluses;
-        // std::vector<Data::Object*> defeatedMoldugas;
-        // std::vector<Data::Object*> undefeatedMoldugas;
-        // std::vector<Data::Object*> defeatedFluxConstructs;
-        // std::vector<Data::Object*> undefeatedFluxConstructs;
-        // std::vector<Data::Object*> defeatedFroxs;
-        // std::vector<Data::Object*> undefeatedFroxs;
-        // std::vector<Data::Object*> defeatedGleeoks;
-        // std::vector<Data::Object*> undefeatedGleeoks;
+        u64 accountUid1 = 0;
+        u64 accountUid2 = 0;
+        bool loadedSavefile = false;
+        bool gameIsRunning = false; // the save shown is the copy
+        int loadedSlot = -1;
+        bool newerUnread = false; // a newer save than this one could not be read
+        uint32_t saveTime = 0; // when that save was made (its copy, when the save has no date); 0 = unknown
+        std::vector<bool> found; // of each of Data::Objects()
+        bool hasPlayerPosition = false;
+        float playerX = 0.0f, playerHeight = 0.0f, playerZ = 0.0f;
     };
 
-    LoadedData loadedData;
+    extern SaveState CurrentState;
 
-    u64 AccountUid1;
-    u64 AccountUid2;
+    enum class LoadResult
+    {
+        Loaded,
+        NoSave,       // the profile has none
+        Damaged,      // it has, but none could be read
+        NoProfile,    // the picker was closed without choosing
+        ProfileError, // the console did not give the profiles
+        GameRunning   // the game is open and there is no copy
+    };
 
-    int MostRecentNormalModeFile;
-    int MostRecentMasterModeFile;
+    // Reads the most recent save. CurrentState changes only with Loaded.
+    LoadResult LoadGamesave(bool chooseProfile);
 
-    bool LoadedSavefile;
-    bool GameIsRunning;
-    bool NoSavefileForUser;
-    bool MasterModeFileExists;
-    bool MasterModeFileLoaded;
-    bool HasDLC;
+    SaveLoadDecision::MountStatus MountSavefile(bool openProfilePicker, SaveState& candidate);
+    bool UnmountSavefile();
 
-    // zayr: Link's position in the loaded save (PlayerStatus.SavePos)
-    glm::vec3 PlayerPosition = glm::vec3(0.0f);
-    bool HasPlayerPosition = false;
-
-    int MasterModeSlot;
-};
+    bool DirectoryExists(const std::string& filepath);
+}

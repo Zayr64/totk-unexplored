@@ -1,4 +1,4 @@
-"""Patch de dados do TotK Unexplored (zayr).
+"""Correções dos dados do TotK Unexplored (lud99).
 
 Uso: python zayr_dados.py <map_data.json> <static.json do objmap-totk> <map_pct.json do radar-totk>
 
@@ -45,6 +45,26 @@ def mm3(s, seed=0):
 
 def pos(t):
     return {"x": round(t[0], 2), "y": round(t[1], 2), "z": round(t[2], 2)}
+
+
+# 5. Sete locais com o nome de uma missão no lugar do nome do mapa. Nome do dado original -> nome nos textos do jogo
+#    (LocationMarker). As flags ficam: "Break-a-Part Shop" e "Tarrey Town Race" usam mesmo a do vizinho, que é a que o
+#    jogo dá a eles (OverrideIconFlagHash em RSDB/Location, 1.2.1).
+LOCAIS = {
+    'Guardian of the Rising Island Chain': 'Rising Island Chain',
+    'Lurker in the Lost Woods': 'Lost Woods',
+    'Lost Gorondia Rediscovered': 'Fire Temple',
+    "The Vessel of Spirit's Resting Place": 'Spirit Temple',
+    "The Mural's Myth, Risen from the Sands": 'Lightning Temple',
+    'The Great Wellspring of Hyrule': 'Water Temple',
+    'The Legendary Stormwind Ark': 'Wind Temple',
+}
+
+
+def corrigir_locais(data):
+    for e in data['locations']:
+        if e['display_name'] in LOCAIS:
+            e['display_name'] = LOCAIS[e['display_name']]
 
 
 def main(map_path, static_path, pct_path):
@@ -115,6 +135,8 @@ def main(map_path, static_path, pct_path):
         if abs(e['position']['y'] - real_y - 500) < 1:
             e['position']['y'] = round(real_y, 4)
             e['layer'] = 'Sky'
+
+    corrigir_locais(data)
 
     with open(map_path, 'w', encoding='utf-8', newline='\n') as f:
         f.write(json.dumps(data, indent=4, ensure_ascii=False))

@@ -1,8 +1,6 @@
 build
 *.elf
+*.map
 *.nacp
 *.nro
-source/other/
-romfs/game_data.sav
-saves
-script
+__pycache__

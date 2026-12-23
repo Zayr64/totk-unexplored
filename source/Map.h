@@ -1,103 +1,80 @@
 #pragma once
 
-#include "Graphics/Texture2D.h"
-#include "Graphics/Quad.h"
-#include "Graphics/Mesh.hpp"
-#include "Graphics/Shader.h" 
-#include "Graphics/Font.h"
-#include "Graphics/Quad.h"
-#include "Graphics/FramebufferObject.h"
+#include <string>
+#include <vector>
 
-#include "UI/QrCodeImage.h"
-
-#include <glm/vec2.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 #include <switch.h>
 
-#include "Data.h"
+#include "Graphics/Font.h"
+#include "ObjectTypes.h"
 
-class ObjectInfo;
-class MapObject;
-class MapLocation;
 class Legend;
 class Dialog;
 class LineRenderer;
-class LayerNavigation;
+class ObjectInfo;
+
+// The map: one of its three layers at a time, with what is missing there.
 namespace Map
 {
-    void Init();
-
-    void UpdateMapObjects();
-    void SetCameraPosition(glm::vec2 position);
-
+    bool Init();
+    void Destroy();
     void Update();
     void Render();
 
+    // Reads the save and shows its progress, or opens the notice of why there is none.
+    void ReadSave(bool chooseProfile);
+    // recenter: move the map to where Link is, in his layer.
+    void UpdateMapObjects(bool recenter);
+
+    // Another layer: the card open and the glide to it belong to the last one.
+    void SetLayer(Data::Layer layer);
+
+    bool OpenNearestObject(const glm::vec2& mapPosition);
+    void FocusNearestToCenter(); // the missing object nearest to the screen center
+    void StepStack(int step);    // +1/-1 through the icons over the one whose card is open
+    void MarkSelectedObjectFound();
+    void CloseInfoPanels();
+
+    // Where the progress shown comes from ("Save (dot) 24/11 16:11", "Save copy (dot) 24/11 16:11").
+    std::string SourceText(glm::vec3& dotColor, bool& hasDot, bool brief = false);
+    // "1 of 3" while the open card is one of several icons over each other; empty otherwise.
+    std::string StackRankText();
+    // Found only because the user marked it (the save shown is a copy).
+    bool IsManuallyMarked(int object);
+    bool NoticeOpen();
+
+    // The map is drawn shifted to the right while the legend or a card covers the left of the screen.
+    glm::vec2 MapToScreen(const glm::vec2& mapPosition);
+    glm::vec2 ScreenToMap(const glm::vec2& screenPosition);
     bool IsInView(glm::vec2 position, float margin);
 
-    void SaveMapImage(std::string filepath);
+    // The map itself, in its units: 1 is 4 m of the game's world.
+    constexpr float HalfWidth = 1500.0f;
+    constexpr float HalfHeight = 1250.0f;
+    constexpr float MinZoom = 0.2f;
+    constexpr float MaxZoom = 10.0f;
 
-    void LoadLayerImage();
+    constexpr float m_DefaultZoom = 0.25f;
+    constexpr float m_CameraWidth = 1280.0f;
+    constexpr float m_CameraHeight = 720.0f;
 
-    MapObject* GetObjectInCursor();
-
-    void GoToPlayer(bool resetZoom); // zayr: camera to Link (position of the last save)
-
-    void Destory();
-
-    const float m_DefaultZoom = 0.125f * 4;
-    const float m_CameraWidth = 1280.0f;
-    const float m_CameraHeight = 720.0f;
-    const float m_ScreenLeft = -m_CameraWidth / 2.0f;
-    const float m_ScreenRight = m_CameraWidth / 2.0f;
-    const float m_ScreenTop = m_CameraHeight / 2.0f;
-    const float m_ScreenBottom = -m_CameraHeight / 2.0f;
-    const float m_CameraLerpSpeed = 0.5f;
-
-    const int m_MaxExportedImages = 10;
-
-    extern TexturedQuad m_MapBackgrounds[3];
-
-    extern Font m_Font, m_LocationsFont;
-    extern LineRenderer* m_LineRenderer;
-    extern FramebufferObject m_Framebuffer;
-    extern TexturedQuad m_FullscreenQuad;
-
-    extern float m_Zoom;
-
-    extern glm::mat4 m_ProjectionMatrix;
-    extern glm::mat4 m_ViewMatrix;
-
-    extern glm::vec2 m_CameraPosition, m_TargetCameraPosition;
-    extern glm::vec2 m_PrevCameraPosition;
-
-    extern glm::vec2 m_TargetCursorPosition;
-
-    //extern float 
-
-    extern int m_PrevTouchCount;
-    extern glm::vec2 m_PrevTouchPosition;
-    extern glm::vec2 m_StartDragPos;
-    extern bool m_IsDragging;
-    extern bool m_ShouldExit;
-    extern bool m_LoadMasterMode;
-
+    extern Font m_Font;
     extern PadState* m_Pad;
 
-    extern std::unordered_map<Data::ObjectType, std::vector<MapObject>> m_MapObjects;
+    extern float m_Zoom;
+    extern float m_ViewShift; // pixels
+    extern glm::mat4 m_ProjectionMatrix;
+    extern glm::mat4 m_ViewMatrix;
+    extern glm::vec2 m_CameraPosition;
 
-    extern TexturedQuad m_Cursor;
-    extern TexturedQuad m_PlayerMarker; // zayr
-
-    extern QrCodeImage m_QrCodeImage;
-    extern int m_ExportedImageNumber;
+    extern Data::Layer m_Layer;
+    extern std::vector<bool> m_Found; // of each of Data::Objects(), by the save or by the user
 
     extern Legend* m_Legend;
     extern ObjectInfo* m_ObjectInfo;
-    extern Dialog* m_NoSavefileDialog;
-    extern Dialog* m_GameRunningDialog;
-    extern Dialog* m_NoInternetDialog;
-    
-    extern LayerNavigation* m_LayerNavigation;
-};
+    extern Dialog* m_Notice;
+}

@@ -1,10 +1,19 @@
+#pragma once
+
 #include <switch.h>
 
-#include <string>
+#include "SaveLoadDecision.h"
 
 namespace Accounts
 {
-    AccountUid RequestProfileSelection();
+    using ProfileSelectionStatus = SaveLoadDecision::ProfilePickerStatus;
 
-    std::string GetNickname(AccountUid uid);
+    struct ProfileSelection
+    {
+        ProfileSelectionStatus status = ProfileSelectionStatus::Error;
+        AccountUid uid = {};
+    };
+
+    // The caller must keep accountInitialize() active for this invocation.
+    ProfileSelection RequestProfileSelection();
 }

@@ -1,9 +1,15 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <map>
+#include <vector>
 #include <glm/vec2.hpp>
 
+#include <ft2build.h>
+#include FT_FREETYPE_H
+
+#include "../PictureFont.h"
 #include "Shader.h"
 #include "Mesh.hpp"
 
@@ -13,10 +19,10 @@
 
 struct Text
 {
-    Text(unsigned char ch, glm::vec2 p, float s, glm::vec3 c, int a) :
+    Text(uint32_t ch, glm::vec2 p, float s, glm::vec3 c, int a) :
     character(ch), position(p), scale(s), color(c), align(a) {};
 
-    unsigned char character;
+    uint32_t character;
     glm::vec2 position = glm::vec2(0.0f, 0.0f);
     float scale = 1.0f;
     glm::vec3 color = glm::vec3(1.0f, 1.0f, 1.0f);
@@ -35,21 +41,58 @@ public:
     Shader m_Shader;
     Mesh<TextureVertex> m_Mesh;
     Mesh<TextureVertex> m_CharMesh;
-    
-    std::map<char, Character> m_Characters;
-    glm::mat4* m_ProjectionMatrix;
-    glm::mat4* m_ViewMatrix;
+
+    std::map<uint32_t, Character> m_Characters;
+    glm::mat4* m_ProjectionMatrix = nullptr;
+    glm::mat4* m_ViewMatrix = nullptr;
 
     bool m_Initialized = false;
 
-    std::map<char, std::vector<Text>> m_CharsToRender;
+    std::map<uint32_t, std::vector<Text>> m_CharsToRender;
 
 private:
-    unsigned int m_Vao;
-    unsigned int m_Vbo;
+    unsigned int m_Vao = 0;
+    unsigned int m_Vbo = 0;
+    FT_Library m_FreeType = nullptr;
+    FT_Face m_Face = nullptr;
+    FT_Face m_ExtFace = nullptr; // the console's Nintendo Extension font: the buttons' symbols (U+E000 on)
+
+    bool m_SystemFont = false; // the face is the console's font: the pl service stays open until Destroy
+
+    // The letters of the game's own fonts, with how much each is scaled to the size of the console's font
+    struct Picture
+    {
+        PictureFont::Glyph glyph;
+        float scale;
+    };
+    std::map<uint32_t, Picture> m_Pictures;
+    bool LoadPictures(const std::string& path, uint32_t base, float size);
+    bool LoadPictureGlyph(uint32_t character);
+
+    bool LoadGlyph(uint32_t character);
+    const Character& GetCharacter(uint32_t character);
+    int Setup(const std::string& name, int pixels);
 
 public:
+    // Where the letters of the game's title font are: the one of 'A' is the character TitleBase + 'A'. Whether it has
+    // a letter is told by what was read from its file: to FreeType the console's font has these characters too, as
+    // empty boxes.
+    static constexpr uint32_t TitleBase = 0xF100;
+    bool HasTitleLetter(char letter) const;
+
     int Load(const std::string& filepath);
+
+    // The console's own font (the HOME menu's, from the pl service), so no font file ships with the app; with it the
+    // Nintendo Extension font, for the symbols of the buttons. The letters of the game's own
+    // fonts come over it, when they are on the SD card.
+    int LoadSystem();
+
+    // Whether this character can be drawn (by the font or, for the buttons' symbols, by the extension font).
+    bool HasGlyph(uint32_t character);
+    // Of one character drawn at this scale: its top and bottom above the baseline (bottom may be negative).
+    glm::vec2 GlyphTopBottom(uint32_t character, float scale);
+
+    void Destroy();
 
     void BeginBatch();
 
@@ -58,6 +101,9 @@ public:
     void RenderBatch();
 
     glm::vec2 RenderText(const std::string& text, glm::vec2 position, float scale, glm::vec3 color, int align = ALIGN_LEFT);
-    
+
+    // Width of one line of text.
+    float MeasureText(const std::string& text, float scale);
+
     ~Font();
 };

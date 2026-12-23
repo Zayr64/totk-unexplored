@@ -1,352 +1,211 @@
+#include <cstdlib>
 #include <fstream>
-#include <cstdint>
-#include <iostream>
-#include <iomanip>
-#include <stdlib.h>
-#include <stdio.h>
-#include <vector>
-#include <thread>
-#include <chrono>
-#include <dirent.h>
+#include <string>
+#include <sys/stat.h>
 
 #include <switch.h>
 
-#include "SavefileIO.h"
+#include "App.h"
 #include "Graphics/InitGL.h"
-#include "Graphics/Font.h"
-#include "Map.h"
-#include "Accounts.h"
-#include "Dialog.h"
+#include "Header.h"
 #include "Legend.h"
+#include "Localization.h"
 #include "Log.h"
-#include "MapObject.h"
-#include "UI/LayerNavigation.h"
-#include "Network/HttpServer.h"
+#include "ManualProgress.h"
+#include "Map.h"
+#include "Measure.h"
+#include "SavefileIO.h"
+#include "Settings.h"
+#include "SwitchStyle.h"
+#include "Ui.h"
 
-#define SETTINGS_VERSION "1.0"
-
-bool openGLInitialized = false;
-bool nxLinkInitialized = false;
-int s_nxlinkSock = -1;
-
-HttpServer http;
-
-static void deinitNxLink()
+namespace
 {
-    if (s_nxlinkSock >= 0)
+    const char* const SettingsPath = APP_FOLDER "/settings.txt";
+    const char* const ManualProgressPath = APP_FOLDER "/manual_progress.dat";
+
+    bool s_OpenGLInitialized = false;
+    bool s_RomfsInitialized = false;
+    bool s_PreserveFutureSettings = false; // of a later version of the app: not written over
+
+    bool SaveSettings()
     {
-        close(s_nxlinkSock);
-        socketExit();
-        s_nxlinkSock = -1;
+        SettingsIO::Settings settings;
+        settings.cameraX = Map::m_CameraPosition.x;
+        settings.cameraY = Map::m_CameraPosition.y;
+        settings.zoom = Map::m_Zoom;
+        settings.legendOpen = Map::m_Legend->m_IsOpen;
+        settings.layer = static_cast<int>(Map::m_Layer);
+        for (int i = 0; i < Data::TypeCount; ++i)
+            settings.visible[i] = Map::m_Legend->m_Show[i];
+        std::ofstream file(SettingsPath);
+        return file.is_open() && SettingsIO::Save(file, settings);
     }
-}
 
-void cleanUp()
-{
-    // Save settings
-    if (!SavefileIO::Get().DirectoryExists("sdmc:/switch/totk-unexplored"))
-        mkdir("sdmc:/switch/totk-unexplored", 0777);
-
-    std::ofstream file("sdmc:/switch/totk-unexplored/settings.txt");
-    if (file.is_open())
+    void LoadSettings()
     {
-        file << SETTINGS_VERSION << "\n";
-        file << Map::m_CameraPosition.x << "\n";
-        file << Map::m_CameraPosition.y << "\n";
-        file << Map::m_Zoom << "\n";
-        file << Map::m_ExportedImageNumber << "\n";
-        file << (int)Map::m_Legend->m_IsOpen << "\n";
-        file << (int)Map::m_LayerNavigation->GetLayer() << "\n";
-
-        // Selected legend buttons
-        file << Map::m_Legend->m_HighlightedButton << "\n";
-        file << (int)Map::m_Legend->m_ShowLevel << "\n";
-        file << Map::m_Legend->m_Page << "\n"; // Legend page
-        for (int j = 0; j < (int)Map::m_Legend->m_Buttons.size(); j++)
+        SettingsIO::Settings settings;
+        std::ifstream file(SettingsPath);
+        if (file.is_open())
         {
-            for (int i = 0; i < (int)Map::m_Legend->m_Buttons[j].size(); i++)
-            {
-                auto button = Map::m_Legend->m_Buttons[j][i];
-                if (button->m_Type == IconButton::ShowCompleted)
-                    continue;
-
-                file << button->m_IsToggled << "\n";
-            }
-        }
-
-        Log("Saved settings");
-    }
-    else
-        Log("Failed top open settings file (cleanUp())");
-    file.close();
-
-    // Save manually marked collectibles
-    if (SavefileIO::Get().GameIsRunning)
-    {
-        std::ofstream koroksFile("sdmc:/switch/totk-unexplored/found.txt");
-        if (koroksFile.is_open())
-        {
-            for (int i = 0; i < (int)Data::ObjectType::Count; i++)
-            {
-                Data::ObjectType type = Data::ObjectType(i);
-                int objectCount = Data::m_Objects[type].size();
-                for (int j = 0; j < objectCount; j++)
-                {
-                    koroksFile << Map::m_MapObjects[type][j].m_Found << "\n";
-                }
-            }
-
-            Log("Saved manually marked collectibles");
+            const SettingsIO::LoadResult result = SettingsIO::Load(file, settings);
+            s_PreserveFutureSettings = result == SettingsIO::LoadResult::FutureVersion;
+            if (s_PreserveFutureSettings)
+                Log("Settings file uses an unsupported future version");
+            else if (result == SettingsIO::LoadResult::Invalid)
+                Log("Ignoring invalid settings file");
+            if (result != SettingsIO::LoadResult::Current)
+                settings = SettingsIO::Settings();
         }
         else
-            Log("Failed to open found file (cleanUp())");
-
-        koroksFile.close();
-    }
-    else
-    {
-        // Else delete the file so only the actually found koroks are displayed
-        if (remove("sdmc:/switch/totk-unexplored/found.txt") != 0)
-            Log("Couldn't delete found.txt. It probably doesn't exist");
-        else
-            Log("foound.txt successfully deleted to avoid desync");
+            Log("No settings file: the defaults");
+        // The map holds the camera and the zoom inside its limits
+        Map::m_CameraPosition = glm::vec2(settings.cameraX, settings.cameraY);
+        Map::m_Zoom = settings.zoom;
+        Map::m_Legend->m_IsOpen = settings.legendOpen;
+        for (int i = 0; i < Data::TypeCount; ++i)
+            Map::m_Legend->m_Show[i] = settings.visible[i];
+        Map::SetLayer(static_cast<Data::Layer>(settings.layer));
     }
 
-    Map::Destory();
-    Data::UnloadData();
-
-    // Cleanup
-    romfsExit();
-
-    // Deinitialize EGL
-    deinitEgl();
-
-    // Deinitialize network
-    deinitNxLink();
-    socketExit();
-}
-
-void LoadSettings()
-{
-    // Load settings if they exist
-    std::ifstream settingsFile("sdmc:/switch/totk-unexplored/settings.txt");
-    if (settingsFile.is_open())
+    void LoadManualProgress()
     {
-        std::string line;
-
-        std::getline(settingsFile, line);
-        if (line != SETTINGS_VERSION)
-        {
-            // Settings saved in older version
-            settingsFile.close();
-            remove("sdmc:/switch/totk-unexplored/settings.txt");
-            Log("Old settings detected, removing them");
-
+        std::ifstream file(ManualProgressPath);
+        if (!file.is_open())
             return;
-        }
-
-        std::getline(settingsFile, line);
-        Map::m_CameraPosition.x = std::stof(line);
-
-        std::getline(settingsFile, line);
-        Map::m_CameraPosition.y = std::stof(line);
-        Map::m_TargetCameraPosition = Map::m_CameraPosition;
-
-        std::getline(settingsFile, line);
-        Map::m_Zoom = std::stof(line);
-
-        std::getline(settingsFile, line);
-        Map::m_ExportedImageNumber = std::stoi(line);
-
-        std::getline(settingsFile, line);
-        Map::m_Legend->m_IsOpen = (bool)std::stoi(line);
-
-        std::getline(settingsFile, line);
-        int layer = std::stoi(line);
-        if (layer < 0) layer = 0;
-        if (layer > 2) layer = 2;
-
-        Map::m_LayerNavigation->SetLayer((Layer)layer);
-
-        // Selected legend buttons
-        std::getline(settingsFile, line);
-        Map::m_Legend->m_HighlightedButton = std::stoi(line); // highlighted button
-
-        std::getline(settingsFile, line);
-        Map::m_Legend->m_ShowLevel = Legend::ShowLevel::Missing; // zayr: only Missing (the saved level is ignored)
-
-        std::getline(settingsFile, line);
-        Map::m_Legend->m_Page = std::stoi(line); // Legend page
-        if (Map::m_Legend->m_Page < 0 || Map::m_Legend->m_Page >= (int)Map::m_Legend->m_Buttons.size())
-            Map::m_Legend->m_Page = 0;
-        int buttonsOnPage = (int)Map::m_Legend->m_Buttons[Map::m_Legend->m_Page].size();
-        if (Map::m_Legend->m_HighlightedButton < 0 || Map::m_Legend->m_HighlightedButton >= buttonsOnPage)
-            Map::m_Legend->m_HighlightedButton = 0;
-        for (int j = 0; j < (int)Map::m_Legend->m_Buttons.size(); j++)
-        {
-            for (int i = 0; i < (int)Map::m_Legend->m_Buttons[j].size(); i++)
-            {
-                auto button = Map::m_Legend->m_Buttons[j][i];
-                if (button->m_Type == IconButton::ShowCompleted)
-                    continue;
-
-                std::getline(settingsFile, line);
-                bool clicked = std::stoi(line);
-                button->Click(Map::m_Legend, clicked);
-            }
-        }
-
-        Map::m_Legend->UpdateSelectedButton();
-
-        if (Map::m_CameraPosition.x > 1000.0f)
-            Map::m_CameraPosition.x = 1000.0f;
-        if (Map::m_CameraPosition.x < -1000.0f)
-            Map::m_CameraPosition.x = -1000.0f;
-        if (Map::m_CameraPosition.y > 1000.0f)
-            Map::m_CameraPosition.y = 1000.0f;
-        if (Map::m_CameraPosition.y < -1000.0f)
-            Map::m_CameraPosition.y = -1000.0f;
+        const ManualProgress::LoadResult result = ManualProgress::Load(file);
+        if (result == ManualProgress::LoadResult::FutureVersion)
+            Log("Manual progress file uses an unsupported future version");
+        else if (result == ManualProgress::LoadResult::Invalid)
+            Log("Ignoring invalid manual progress file");
     }
-    else
+
+    void SaveFiles()
     {
-        Log("Failed to open settings file");
+        if (!SavefileIO::DirectoryExists(APP_FOLDER))
+            mkdir(APP_FOLDER, 0777);
+        if (s_PreserveFutureSettings)
+            Log("Preserved future settings file");
+        else
+            Log(SaveSettings() ? "Saved settings" : "Failed to save settings");
+        if (!ManualProgress::CanPersist())
+            Log("Preserved future manual progress file");
+        else if (!ManualProgress::Flush())
+            Log("Failed to save manual progress");
     }
 
-    settingsFile.close();
+    void CleanUp()
+    {
+        Log("SHUTDOWN: map cleanup begin");
+        Map::Destroy();
+        if (s_RomfsInitialized)
+            romfsExit();
+        if (s_OpenGLInitialized)
+            deinitEgl();
+        Log("SHUTDOWN: complete");
+        appletUnlockExit();
+    }
+
+    // The bar at the top, with where the progress comes from
+    void RenderHeader(bool saveRead)
+    {
+        glm::vec3 dot(0.0f);
+        bool hasDot = false;
+        std::string source, brief;
+        if (SavefileIO::CurrentState.loadedSavefile)
+        {
+            brief = Map::SourceText(dot, hasDot, true);
+            source = Map::SourceText(dot, hasDot);
+        }
+        else if (!saveRead)
+            source = brief = Localization::Get(Localization::Text::ReadingSave); // the first frames
+        Header::Render(source, brief, hasDot ? &dot : nullptr);
+    }
 }
 
 int main()
 {
     LogInit();
+    Measure::Start();
+    Log("START: main");
 
-    // To be able to run memory cleanup when the app closes
+    // To clean the memory up when the app closes
     if (R_FAILED(appletLockExit()))
         Log("appletLockExit() failed");
 
-    // Setup NXLink
-    socketInitializeDefault();
-    s_nxlinkSock = nxlinkStdio();
-    nxLinkInitialized = true;
-
-    // Init romfs
     if (R_FAILED(romfsInit()))
         Log("romfsInit() failed");
+    else
+        s_RomfsInitialized = true;
+    Measure::Step("romfs");
 
-    // Configure our supported input layout: a single player with standard controller styles
+    // A single player with the standard controllers
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
 
-    // OpenGL
-    // Initialize EGL on the default window
-    openGLInitialized = initEgl(nwindowGetDefault());
-    if (!openGLInitialized)
+    s_OpenGLInitialized = initEgl(nwindowGetDefault());
+    if (!s_OpenGLInitialized)
     {
-        Log("OpenGL Failed to initialize");
-        return 0;
+        Log("OpenGL failed to initialize");
+        CleanUp();
+        return EXIT_FAILURE;
     }
-
-    // Load OpenGL routines using glad
     gladLoadGL();
-
-    // OpenGL config
+    Log("START: OpenGL complete");
+    Measure::Step("EGL and GL");
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-    // Initialize the default gamepad (which reads handheld mode inputs as well as the first connected controller)
+    // The handheld mode's buttons as well as the first controller's
     PadState pad;
     padInitializeDefault(&pad);
 
-    std::cout << "Before map init\n";
-
-    Map::Init();
+    // The panels of the map start under the header (the legend lays its cells out when it is made).
+    Ui::SetTopInset(Header::Height());
+    if (!Map::Init())
+    {
+        Log("START: map initialization failed");
+        CleanUp();
+        return EXIT_FAILURE;
+    }
     Map::m_Pad = &pad;
-
+    Measure::Step("map, icons and font");
     LoadSettings();
+    LoadManualProgress();
 
-    bool hasDoneFirstDraw = false;
-    bool hasLoadedSave = false;
-
-    http.Start(1234);
-
+    bool firstFrameDrawn = false;
+    bool saveRead = false;
     while (appletMainLoop())
     {
-        // Scan the gamepad. This should be done once for each frame
         padUpdate(&pad);
-
-        u64 buttonsDown = padGetButtonsDown(&pad);
-
-        if (buttonsDown & HidNpadButton_Plus)
+        if (padGetButtonsDown(&pad) & HidNpadButton_Plus)
             break;
 
-        if (Map::m_ShouldExit)
-            break;
+        const glm::vec4& around = SwitchStyle::Background; // around the map
+        glClearColor(around.r, around.g, around.b, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
 
-        Map::m_Framebuffer.Bind(); // Everything after renders to this
-        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        
-        // Update
+        Ui::Tick();
         Map::Update();
-
-        // Render
         Map::Render();
+        if (!Map::NoticeOpen()) // the notice is over everything
+            RenderHeader(saveRead);
 
-        if (hasDoneFirstDraw && !hasLoadedSave)
+        // After a first frame, which says what it waits for
+        if (firstFrameDrawn && !saveRead)
         {
-            Log("Will load save");
-            Log("LoadGamesave() status:", SavefileIO::Get().LoadGamesave() ? "true" : "false");
-
-            hasLoadedSave = true;
-
-            std::cout << "Update map objects first time\n";
-            Map::UpdateMapObjects();
-            Map::GoToPlayer(false); // zayr: the map opens on Link
-
-            // Load manually checked koroks (but only if the game is running)
-            // Override the checking from the savefile
-            if (SavefileIO::Get().GameIsRunning)
-            {
-                std::ifstream foundFile("sdmc:/switch/totk-unexplored/found.txt");
-                if (foundFile.is_open())
-                {
-                    for (int i = 0; i < (int)Data::ObjectType::Count; i++)
-                    {
-                        Data::ObjectType type = Data::ObjectType(i);
-                        int objectCount = Data::m_Objects[type].size();
-                        for (int j = 0; j < objectCount; j++)
-                        {
-                            std::string line;
-                            std::getline(foundFile, line);
-                            Map::m_MapObjects[type][j].m_Found = (bool)std::stoi(line);
-                        }
-                    }
-                   
-                    Log("Loaded manually marked collectibles");
-                }
-                else
-                    Log("Failed to open found file (init())");
-
-                foundFile.close();
-            }
+            saveRead = true;
+            Measure::Step("first frame");
+            Map::ReadSave(false);
+            Measure::Step("save read");
         }
 
         eglSwapBuffers(s_display, s_surface);
-
-        GLenum err;
-        while ((err = glGetError()) != GL_NO_ERROR)
-        {
-            Log("OpenGL error", (int)err);
-        }
-
-        hasDoneFirstDraw = true;
+        firstFrameDrawn = true;
     }
 
+    Measure::Step("exit");
     Log("Exiting...");
-
-    http.Stop();
-
-    cleanUp();
-
-    appletUnlockExit(); // Exit the app
-
+    SaveFiles();
+    CleanUp();
     return EXIT_SUCCESS;
 }

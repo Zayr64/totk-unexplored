@@ -108,6 +108,7 @@ namespace Localization
         HintExit,
         ToastMarked,
         ToastNothingMissing,
+        RegionMissing, // after how many
         ToastNewerUnread,
         Count
     };

@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -7,6 +8,7 @@
 #include "Extras.h"
 #include "ObjectState.h"
 #include "Quests.h"
+#include "Regions.h"
 #include "TestFile.h"
 #include "TextTable.h"
 
@@ -187,13 +189,31 @@ namespace
         assert(plan.pieces[0].state == Armor::State::NotCarried && plan.stars == 1 && Armor::IsOpen(hat.sources[1], plan.pieces[0], save));
     }
 
+    // A grid of 4 x 2: the west to one, the east to another, that takes one more in the south
+    void TestRegions()
+    {
+        const std::string name = "TOTK_COMPANION_REGIONS";
+        const std::string regions = "grid\t4\t2\nregion\tWest\nregion\tEast\n";
+        std::string note;
+        assert(Regions::At(0.0f, 0.0f) == -1);
+        assert(Regions::Parse(File(name, regions + "row\t1,2,2,2\nrow\t1,1,2,3\n"), note));
+        assert(Regions::All().size() == 2 && Regions::All()[1].name == "East");
+        assert(Regions::At(-1.0f, -1.0f) == 0 && Regions::At(1.0f, -1.0f) == 1 && Regions::At(-1.0f, 1.0f) == 1);
+        assert(Regions::At(-5999.0f, 4999.0f) == 0 && Regions::At(5999.0f, -4999.0f) == 1);
+        assert(Regions::At(6000.0f, 0.0f) == -1 && Regions::At(0.0f, -5001.0f) == -1 && Regions::At(NAN, 0.0f) == -1);
+        assert(Regions::Parse(File(name, regions + "row\t1,4\nrow\t=\n"), note) && Regions::At(5999.0f, 4999.0f) == 0);
+        // All or nothing: a row missing, one too short, a region that is not there, "=" with nothing before it
+        for (const char* rows : {"row\t1,4\n", "row\t1,4\nrow\t1,3\n", "row\t1,4\nrow\t3,4\n", "row\t=\nrow\t1,4\n", "row\t1,4\nrow\t1,4,2\n"})
+            assert(!Regions::Parse(File(name, regions + rows), note) && Regions::All().empty() && Regions::At(0.0f, 0.0f) == -1);
+    }
+
     // The files of the card, when there are some: every line read, and what a finished save says of them
     void TestReal(const std::string& folder, const std::string& finished)
     {
         std::vector<std::string> notes;
         const size_t before = Data::Objects().size();
         Extras::Load(folder, notes);
-        assert(notes.size() == 3);
+        assert(notes.size() == 4 && Regions::All().size() == 15);
         for (const std::string& note : notes)
         {
             std::printf("%s\n", note.c_str());
@@ -228,6 +248,7 @@ int main(int argc, char** argv)
     TestChests();
     TestQuests();
     TestArmor();
+    TestRegions();
     if (argc == 3)
         TestReal(argv[1], argv[2]);
 }

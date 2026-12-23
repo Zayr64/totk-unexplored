@@ -104,6 +104,7 @@ namespace
         "Exit", // HintExit
         "Marked as found", // ToastMarked
         "Nothing missing in this layer, in the categories shown", // ToastNothingMissing
+        "missing", // RegionMissing
         "A newer save could not be read", // ToastNewerUnread
     };
 

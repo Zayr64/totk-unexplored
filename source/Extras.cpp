@@ -3,6 +3,7 @@
 #include "Armor.h"
 #include "Chests.h"
 #include "Quests.h"
+#include "Regions.h"
 
 namespace
 {
@@ -74,5 +75,7 @@ void Extras::Load(const std::string& folder, std::vector<std::string>& notes)
     notes.push_back("quests.txt: " + note);
     Armor::Load(folder + "/armor.txt", note);
     notes.push_back("armor.txt: " + note);
+    Regions::Load(folder + "/regions.txt", note);
+    notes.push_back("regions.txt: " + note);
     Data::Add(std::move(objects));
 }

@@ -17,6 +17,8 @@ Companion, a fork of [lud99/botw-unexplored](https://github.com/lud99/botw-unexp
 - Armor: every piece by what can be done with it (upgrade now, what it is short of, where to get it), with the materials and
   rupees of the save, and the places where it is got on the map. *
 - Hero's Path: where Link walked, layer by layer, from the file the game keeps for it.
+- The map in high resolution, a pixel a metre in the three layers, when zoomed in. *
+- The region of the Skyview Tower under the aim, and how many of the things shown are missing in it. *
 - What is under the aim when icons lie over each other, by name.
 - The way of the Koroks that have one: from the friend to carry, or the start of a race, to its end; and the flower trails.
 - Where Link was at the last save. The map opens there, in his layer.
@@ -56,6 +58,9 @@ In Armor, ZL and ZR change the group, and A shows on the map where the piece is 
 - `manual_progress.dat`: what was marked by hand
 - `saves/<profile>/slot_0N/`: the copy of the save shown last
 - `chests.txt`, `quests.txt`, `armor.txt` (optional): what `tools/data/` makes. Without one, what it is for does not show.
+- `regions.txt` (optional): what each Skyview Tower uncovers.
+- `map-hd/` (optional, 240 MB): the map in high resolution, a folder for each layer. It is read by parts, up to 27 MB of it
+  at a time.
 - `icons/` (optional): a PNG here takes the place of the one with the same name in `romfs/icons/`; `icons/items/` has the
   pictures of the armor and materials, by their code in the game, and `icons/ui/` those of the bar at the top
 - `fonts/` (optional): `text.bin` and `title.bin`, the letters of a font as pictures. Without them the app takes those of
@@ -70,6 +75,7 @@ With devkitPro and `switch-mesa switch-glad switch-glm switch-freetype`: `make`.
 - `tools/map_dds.cpp`: makes the pictures of `romfs/map/` from those of `tools/map/` (`--crop 374`).
 - `tools/data/`: makes the files for the SD card from the game's files, with Node.js:
   `node gen_chests.js <folder with the game's files> chests.txt`, and the same for `gen_quests.js` and `gen_armor.js`.
+  `map_hd.sh` makes `map-hd/`; `regions.cpp` and then `gen_regions.js`, `regions.txt`.
 - `tools/zayr_dados.py`: the corrections to the data of `romfs/map_data.json`.
 
 ## Credits
@@ -78,4 +84,6 @@ With devkitPro and `switch-mesa switch-glad switch-glm switch-freetype`: `make`.
 - [marcrobledo/savegame-editors](https://github.com/marcrobledo/savegame-editors): the hashes and the format of the save
 - [zeldamods/objmap-totk](https://github.com/zeldamods/objmap-totk) and [radar-totk](https://github.com/zeldamods/radar-totk):
   names, positions and the list the game's percentage counts
+- [coenraadhuman/hyrule-progress](https://github.com/coenraadhuman/hyrule-progress): how the tiles of the game's map and the
+  masks of its towers are laid out
 - [nothings/stb](https://github.com/nothings/stb), [nlohmann/json](https://github.com/nlohmann/json)

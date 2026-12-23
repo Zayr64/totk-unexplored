@@ -27,10 +27,12 @@
 #include "Localization.h"
 #include "Log.h"
 #include "ManualProgress.h"
+#include "MapHd.h"
 #include "MapIcons.h"
 #include "ObjectInfo.h"
 #include "ObjectState.h"
 #include "PlaceCard.h"
+#include "Regions.h"
 #include "SavefileIO.h"
 #include "SwitchStyle.h"
 #include "TypeInfo.h"
@@ -56,6 +58,7 @@ namespace
     LineRenderer* s_HeroPath = nullptr;
 
     std::vector<glm::vec2> s_Positions; // of each of Data::Objects(), on the map
+    std::vector<int> s_RegionOf; // of each object, in Regions::All(); -1: none
     std::vector<int> s_Looks;           // which icon each one has
     std::vector<bool> s_Pending;        // found, but still shown: a shrine with a chest left
 
@@ -246,6 +249,28 @@ namespace
         Ui::FlushShapes(Map::m_ProjectionMatrix);
     }
 
+    // The region under the aim and how many of those the map shows are in it, in the corner the panels leave free
+    void DrawRegion()
+    {
+        const glm::vec2 aim = Map::m_CameraPosition / MapScale;
+        const int region = Regions::At(aim.x, -aim.y);
+        if (region < 0)
+            return;
+        std::string text = Regions::All()[region].name;
+        int missing = 0;
+        bool any = false; // with every type of the layer switched off there is nothing to count
+        const std::vector<Data::Object>& objects = Data::Objects();
+        for (int i = 0; i < static_cast<int>(objects.size()); ++i)
+        {
+            any = any || (objects[i].layer == Map::m_Layer && Map::m_Legend->Shows(objects[i].type));
+            missing += s_RegionOf[i] == region && Shown(i);
+        }
+        if (any)
+            text += "  \xC2\xB7  " + std::to_string(missing) + " " + Localization::Get(Label::RegionMissing);
+        const float left = Ui::Left() + (LeftPanelOpen() ? LeftPanelWidth() + 16.0f : 20.0f);
+        Ui::Chip(text, left, Ui::Top() - 14.0f, false);
+    }
+
     // A line of one width on the screen at every zoom, over the map and under the icons. Points closer than a pixel and a
     // half to the last one drawn are skipped (there can be 153,600), and only the stretches in the view are drawn.
     void RenderHeroPath()
@@ -394,6 +419,7 @@ namespace
         if (SavefileIO::CurrentState.loadedSavefile && !Map::NoticeOpen())
         {
             LayerBar::Render(Map::m_Layer);
+            DrawRegion();
             const int aimed = LeftPanelOpen() ? -1 : NearestShown(Map::m_CameraPosition, AimRadius / Map::m_Zoom);
             if (aimed >= 0)
                 AimList::Render(StackAt(aimed));
@@ -447,10 +473,12 @@ bool Map::Init()
     const std::vector<Data::Object>& objects = Data::Objects();
     Log("MAP: objects:", static_cast<int>(objects.size()));
     s_Positions.clear();
+    s_RegionOf.clear();
     int counts[Data::TypeCount] = {};
     for (const Data::Object& object : objects)
     {
         s_Positions.push_back(OnMap(object.position));
+        s_RegionOf.push_back(Regions::At(object.position.x, object.position.z));
         ++counts[static_cast<int>(object.type)];
     }
     m_Found.assign(objects.size(), false);
@@ -458,6 +486,8 @@ bool Map::Init()
     s_Pending.assign(objects.size(), false);
 
     m_ProjectionMatrix = glm::ortho(-m_CameraWidth / 2, m_CameraWidth / 2, -m_CameraHeight / 2, m_CameraHeight / 2, -1.0f, 1.0f);
+
+    MapHd::Init();
 
     // The console's own font
     if (m_Font.LoadSystem() != 1)
@@ -515,6 +545,7 @@ void Map::Destroy()
     Ui::Destroy();
 
     m_Font.Destroy();
+    MapHd::Destroy();
     LayerImage::Destroy();
     s_PlayerMarker.Destroy();
     s_Crosshair.Destroy();
@@ -740,6 +771,8 @@ void Map::Update()
     }
     ClampCamera();
     UpdateViewMatrix();
+    // The middle of the screen is to the left of the camera while the map is shifted
+    MapHd::Update(m_Layer, ScreenToMap(glm::vec2(0.0f)), m_Zoom, m_CameraWidth / (2.0f * m_Zoom), m_CameraHeight / (2.0f * m_Zoom));
 
     if (notice)
         m_Notice->Update();
@@ -750,6 +783,7 @@ void Map::Update()
 void Map::Render()
 {
     LayerImage::Render(m_Layer, &m_ProjectionMatrix, &m_ViewMatrix);
+    MapHd::Render(&m_ProjectionMatrix, &m_ViewMatrix);
 
     const bool loaded = SavefileIO::CurrentState.loadedSavefile;
     if (loaded)

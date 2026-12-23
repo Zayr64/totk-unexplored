@@ -12,5 +12,6 @@ int main()
     // One of the first, the middle and the last: the table follows the order of the enum
     assert(Localization::Get(Localization::Text::TryAgain) == "Try again");
     assert(Localization::Get(Localization::Text::HintLayer) == "Layer");
+    assert(Localization::Get(Localization::Text::RegionMissing) == "missing");
     assert(Localization::Get(Localization::Text::HintExit) == "Exit");
 }

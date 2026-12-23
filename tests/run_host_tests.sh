@@ -23,11 +23,12 @@ build save_load_decision SaveLoadDecision.cpp
 build save_parser SaveParser.cpp
 build data Data.cpp SaveParser.cpp
 build object_state ObjectState.cpp Data.cpp SaveParser.cpp Chests.cpp Quests.cpp TextTable.cpp
-build card_files Extras.cpp Armor.cpp Chests.cpp Quests.cpp TextTable.cpp ObjectState.cpp Data.cpp SaveParser.cpp
+build card_files Extras.cpp Regions.cpp Armor.cpp Chests.cpp Quests.cpp TextTable.cpp ObjectState.cpp Data.cpp SaveParser.cpp
 build hero_path HeroPath.cpp
 build type_info TypeInfo.cpp Data.cpp SaveParser.cpp
 build localization Localization.cpp
 build dds Dds.cpp
+build map_hd_grid MapHdGrid.cpp
 build icon_scale IconScale.cpp
 build image_override ImageOverride.cpp
 build picture_font PictureFont.cpp
@@ -46,6 +47,7 @@ python3 tools/hostview/partial_save.py tests/100.sav romfs/map_data.json "$out/s
 "$out/type_info" romfs
 "$out/localization"
 "$out/dds" "${DDS_FILE:-romfs/map/surface.dds}"
+"$out/map_hd_grid"
 "$out/icon_scale"
 "$out/image_override"
 "$out/picture_font"

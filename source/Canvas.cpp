@@ -128,6 +128,14 @@ std::string Canvas::Fit(const std::string& text, float scale, float width)
     return cut + "...";
 }
 
+float Canvas::TextIn(const std::string& text, float x, float baseline, float scale, float width, const glm::vec3& color, const std::string& tail)
+{
+    const float whole = TextWidth(text + tail, scale);
+    if (whole > width)
+        scale *= std::max(LeastShrink, width / whole * 0.995f);
+    return Text(Fit(text, scale, width - TextWidth(tail, scale)) + tail, x, baseline, scale, color);
+}
+
 std::vector<std::string> Canvas::Wrap(const std::string& text, float scale, float width)
 {
     std::vector<std::string> lines;
@@ -258,6 +266,46 @@ void Canvas::MoveInList(List& list, int items, unsigned long long pressed, unsig
         list.scroll += move; // the window goes with the cursor; the list keeps both inside when it draws
     }
     list.cursor = std::max(0, std::min(items - 1, list.cursor + move));
+}
+
+void Canvas::MoveInGrid(int& cursor, int items, int columns, unsigned long long pressed, unsigned long long held)
+{
+    const u64 all = HidNpadButton_AnyUp | HidNpadButton_AnyDown | HidNpadButton_AnyLeft | HidNpadButton_AnyRight;
+    s_HeldFrames = held & all ? s_HeldFrames + 1 : 0;
+    const auto now = [&](u64 button) {
+        return (pressed & button) != 0 || ((held & button) != 0 && s_HeldFrames > 18 && s_HeldFrames % 5 == 0);
+    };
+    if (now(HidNpadButton_AnyDown) && cursor / columns < (items - 1) / columns)
+        cursor += columns; // held to the last one when the line under has fewer
+    else if (now(HidNpadButton_AnyUp) && cursor >= columns)
+        cursor -= columns;
+    else if (now(HidNpadButton_AnyRight))
+        ++cursor;
+    else if (now(HidNpadButton_AnyLeft))
+        --cursor;
+    cursor = std::max(0, std::min(items - 1, cursor));
+}
+
+void Canvas::KeepInView(int line, int& scroll, int lines, int visible)
+{
+    scroll = std::max(line - visible + 1, std::min(scroll, line));
+    scroll = std::max(0, std::min(scroll, lines - visible));
+}
+
+void Canvas::ScrollBar(float top, float height, int lines, int visible, int scroll)
+{
+    if (lines <= visible)
+        return;
+    const float x = Width - 14.0f, thumb = std::max(28.0f, height * visible / lines);
+    RoundRect(x, top, 5.0f, height, 2.5f, SwitchStyle::Lift(0.10f));
+    RoundRect(x, top + (height - thumb) * scroll / (lines - visible), 5.0f, thumb, 2.5f, glm::vec4(SwitchStyle::Accent, 0.95f));
+}
+
+void Canvas::Selected(float x, float top, float width, float height, float radius)
+{
+    SwitchStyle::SelectionFrame(Ui::Shapes(), x, Height - top - height, x + width, Height - top, SwitchStyle::Corner(radius), Ui::Frame(),
+                                glm::vec3(SwitchStyle::Background), 0.0f, 2.0f);
+    RoundRect(x, top, width, height, radius, SwitchStyle::RowSelected);
 }
 
 void Canvas::Footer(const std::vector<Ui::Hint>& allHints)

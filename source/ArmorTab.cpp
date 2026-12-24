@@ -148,8 +148,8 @@ namespace
             ItemIcons::Item(item, x, y - 22.0f, 26.0f);
         const std::string amount = Canvas::Number(have) + "/" + Canvas::Number(need);
         const std::string name = item.empty() ? Say(Label::Rupees) : Armor::MaterialName(item);
-        Canvas::Text(Canvas::Fit(name, Canvas::RowText, width - 48.0f - Canvas::TextWidth(amount, Canvas::RowText)), x + 38.0f, y,
-                     Canvas::RowText, SwitchStyle::TextColor);
+        Canvas::TextIn(name, x + 38.0f, y, Canvas::RowText, width - 48.0f - Canvas::TextWidth(amount, Canvas::RowText),
+                       SwitchStyle::TextColor);
         Canvas::TextRight(amount, x + width, y, Canvas::RowText, have >= need ? SwitchStyle::Good : SwitchStyle::Warn);
         return y + 32.0f;
     }
@@ -383,7 +383,7 @@ void ArmorTab::Render()
         const bool carried = s_Plan.pieces[rows[i]].now >= 0;
         const float stars = piece.MaxStars() > 0 ? StarsWidth(piece, 0.34f) + 10.0f : 0.0f;
         ItemIcons::Item(piece.actor, 20.0f, y + 4.0f, 26.0f, glm::vec4(1.0f, 1.0f, 1.0f, carried ? 1.0f : 0.5f));
-        Canvas::Text(Canvas::Fit(piece.name, Canvas::RowText, Canvas::ListWidth - 86.0f - stars), 56.0f, y + 23.0f, Canvas::RowText,
+        Canvas::TextIn(piece.name, 56.0f, y + 23.0f, Canvas::RowText, Canvas::ListWidth - 86.0f - stars,
                      carried ? SwitchStyle::TextColor : SwitchStyle::TextDim);
         Stars(rows[i], Canvas::ListWidth - 16.0f - stars, y + 23.0f, 0.34f);
     });

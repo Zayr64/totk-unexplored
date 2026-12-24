@@ -6,14 +6,13 @@
 #include <cstring>
 
 // The last line of the data files the PC makes for the SD card (chests.txt, quests.txt, armor.txt): "END <the number of
-// lines before it>", so that a file cut or mangled on its way to the card shows. A file without one is still read, and
-// the log says so.
+// lines before it>", so that a file cut or mangled on its way to the card shows: half of one would give wrong counts, and is not read.
 namespace DataFileEnd
 {
     enum class Status
     {
         Complete, // the END line, with the count of the lines before it
-        NoEnd,    // no END line: a file of before (or cut before its last line)
+        NoEnd,    // no END line: cut before it
         Cut,      // an END line whose count is not the lines before it, or lines after it
     };
 
@@ -91,14 +90,14 @@ namespace DataFileEnd
         return result;
     }
 
-    // For the log: "END checked, N lines", "no END line: an older file, not checked", "cut: END says N lines, M before
+    // For the log: "END checked, N lines", "cut: no END line", "cut: END says N lines, M before
     // it".
     inline void Describe(const Result& r, char* out, size_t size)
     {
         if (r.status == Status::Complete)
             snprintf(out, size, "END checked, %d lines", r.lines);
         else if (r.status == Status::NoEnd)
-            snprintf(out, size, "no END line: an older file, not checked");
+            snprintf(out, size, "cut: no END line");
         else
             snprintf(out, size, "cut: END says %d lines, %d before it", r.expected, r.lines);
     }

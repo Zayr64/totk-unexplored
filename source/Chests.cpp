@@ -12,11 +12,11 @@ namespace
                                 "enemies", "yiga"};
     static_assert(sizeof(Ways) / sizeof(Ways[0]) == static_cast<size_t>(Chests::Way::None), "Every way has its word");
 
-    // chest, id, own flag, x, height, z, layer, rare, kind, way, flags of having it, item, cave
+    // chest, id, own flag, x, height, z, layer, rare, kind, way, flags of having it, item, cave, code of a weapon
     bool ReadChest(const TextTable::Row& row, Chests::Chest& chest, bool& rare)
     {
         uint32_t layer = 0;
-        if (row.size() < 13 || !TextTable::ReadId(row[1], chest.id) || !TextTable::ReadHash(row[2], chest.flag) ||
+        if (row.size() < 14 || !TextTable::ReadId(row[1], chest.id) || !TextTable::ReadHash(row[2], chest.flag) ||
             !TextTable::ReadNumber(row[3], chest.position.x) || !TextTable::ReadNumber(row[4], chest.position.height) ||
             !TextTable::ReadNumber(row[5], chest.position.z) || !TextTable::ReadHash(row[6], layer) ||
             layer >= Data::LayerCount || chest.id == 0)
@@ -35,6 +35,8 @@ namespace
         }
         chest.item = row[11];
         chest.cave = row[12];
+        if (row[13] != "-")
+            chest.weapon = row[13];
         return true;
     }
 
@@ -76,14 +78,14 @@ namespace
 bool Chests::Parse(const std::string& text, std::string& note)
 {
     std::vector<TextTable::Row> rows;
-    const bool read = TextTable::Parse(text, "TOTK_COMPANION_CHESTS", 1, rows, note);
+    const bool read = TextTable::Parse(text, "TOTK_COMPANION_CHESTS", 2, rows, note);
     return Take(read, rows, note);
 }
 
 bool Chests::Load(const std::string& path, std::string& note)
 {
     std::vector<TextTable::Row> rows;
-    const bool read = TextTable::Load(path, "TOTK_COMPANION_CHESTS", 1, rows, note);
+    const bool read = TextTable::Load(path, "TOTK_COMPANION_CHESTS", 2, rows, note);
     return Take(read, rows, note);
 }
 

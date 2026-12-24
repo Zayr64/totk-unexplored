@@ -5,7 +5,7 @@
 
 #include "Data.h"
 
-// The files on the SD card (Chests, Quests, Armor), and their objects on the map, after those of map_data.json.
+// The files on the SD card (Chests, Quests, Armor, Level, Places, Materials), and their objects on the map, after those of map_data.json.
 namespace Extras
 {
     // Reads the files of a folder and adds their objects to Data::Objects(). `notes`: what was read of each file, for the

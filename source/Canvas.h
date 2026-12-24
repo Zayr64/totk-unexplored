@@ -36,6 +36,10 @@ namespace Canvas
     void TextRight(const std::string& text, float right, float baseline, float scale, const glm::vec3& color);
     float TextWidth(const std::string& text, float scale);
     std::string Fit(const std::string& text, float scale, float width); // cut to a width, with "..."
+    constexpr float LeastShrink = 0.87f;
+    // A text in a room: a little smaller when it does not fit, and only then cut. What is in `tail` ("40%") always
+    // shows whole after it. Returns where it ends.
+    float TextIn(const std::string& text, float x, float baseline, float scale, float width, const glm::vec3& color, const std::string& tail = "");
     std::vector<std::string> Wrap(const std::string& text, float scale, float width);
     std::string Number(int number); // "12,345"
 
@@ -66,6 +70,12 @@ namespace Canvas
                      const std::function<void(int, float)>& drawItem);
     // Up and Down move the cursor, Left and Right by pages; all repeat while held.
     void MoveInList(List& list, int items, unsigned long long pressed, unsigned long long held);
+
+    // A grid of cells: the four directions move the cursor by one, and repeat while held.
+    void MoveInGrid(int& cursor, int items, int columns, unsigned long long pressed, unsigned long long held);
+    void KeepInView(int line, int& scroll, int lines, int visible);
+    void ScrollBar(float top, float height, int lines, int visible, int scroll); // on the right edge; none when all fit
+    void Selected(float x, float top, float width, float height, float radius); // the cell with the cursor
 
     void Footer(const std::vector<Ui::Hint>& hints);
     // One line in the middle of the screen

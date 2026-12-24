@@ -4,6 +4,7 @@
 #include "Data.h"
 #include "Graphics/Quad.h"
 #include "Graphics/ShapeBatch.h"
+#include "Level.h"
 #include "Localization.h"
 #include "Map.h"
 #include "ObjectState.h"
@@ -61,6 +62,17 @@ float ObjectInfo::ChestLines(float top) const
         return Ui::StatusRow(top, Localization::Get(Chests::IsOpened(chest, *SavefileIO::CurrentState.save) ? Label::Opened
                                                                                                              : Label::ChestItemHad),
                              Ui::Colors::Good);
+    // What the hidden level makes of the weapon in it, when it is opened
+    Level::Weapon now;
+    if (Level::WeaponAt(chest.weapon, Level::Current(SavefileIO::CurrentState.save).weaponLevel, now))
+    {
+        const bool same = chest.item.compare(0, now.name.size(), now.name) == 0;
+        if (same && now.bonus)
+            top = Ui::Paragraph(top, Localization::Get(Label::ChestBonusNow), Ui::CardText, Ui::Colors::Gold);
+        else if (!same)
+            top = Ui::Paragraph(top, Localization::Get(Label::ChestGives) + " " + now.name + (now.bonus ? Localization::Get(Label::ChestBonus) : std::string()),
+                                Ui::CardText, Ui::Colors::Gold);
+    }
     return chest.way == Chests::Way::None ? top : Ui::Note(top, TextOf(Label::ChestIce, chest.way));
 }
 

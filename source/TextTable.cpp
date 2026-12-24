@@ -47,7 +47,7 @@ bool TextTable::Parse(const std::string& text, const std::string& name, int vers
     char described[96];
     DataFileEnd::Describe(end, described, sizeof(described));
     note = described;
-    if (end.status == DataFileEnd::Status::Cut)
+    if (end.status != DataFileEnd::Status::Complete)
         return false;
     while (next())
         if (!line.empty() && line.compare(0, 4, "END ") != 0)
@@ -58,15 +58,22 @@ bool TextTable::Parse(const std::string& text, const std::string& name, int vers
 bool TextTable::Load(const std::string& path, const std::string& name, int version, std::vector<Row>& rows, std::string& note)
 {
     rows.clear();
+    std::string text;
+    return ReadFile(path, text, note) && Parse(text, name, version, rows, note);
+}
+
+bool TextTable::ReadFile(const std::string& path, std::string& text, std::string& note)
+{
     std::ifstream file(path, std::ios::binary);
     if (!file.is_open())
     {
         note = "not on the SD card";
         return false;
     }
-    std::ostringstream text;
-    text << file.rdbuf();
-    return Parse(text.str(), name, version, rows, note);
+    std::ostringstream all;
+    all << file.rdbuf();
+    text = all.str();
+    return true;
 }
 
 bool TextTable::ReadId(const std::string& text, uint64_t& value)

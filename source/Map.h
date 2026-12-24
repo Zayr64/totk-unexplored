@@ -10,7 +10,9 @@
 #include <switch.h>
 
 #include "Graphics/Font.h"
+#include "Localization.h"
 #include "ObjectTypes.h"
+#include "PlaceLayer.h"
 
 class Legend;
 class Dialog;
@@ -41,6 +43,8 @@ namespace Map
     // The places where a piece of armor can be got now, nearest to Link first. B on them goes back to where the map was,
     // and to the section that asked: TakeTripBack, true once.
     void ShowArmor(int piece);
+    // The places of a material or of enemies, over the map without its own icons. `setHint`: what ZL and ZR change.
+    void ShowPlaces(std::vector<PlaceLayer::Set> sets, int first, Localization::Text setHint);
     bool TakeTripBack();
 
     // Where the progress shown comes from ("Save (dot) 24/11 16:11", "Save copy (dot) 24/11 16:11").
@@ -79,6 +83,7 @@ namespace Map
 
     extern Data::Layer m_Layer;
     extern bool m_HeroPath; // drawn
+    extern bool m_HasSections; // others than the map, for L and R
     extern std::vector<bool> m_Found; // of each of Data::Objects(), by the save or by the user
 
     extern Legend* m_Legend;

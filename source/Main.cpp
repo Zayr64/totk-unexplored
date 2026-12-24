@@ -2,12 +2,15 @@
 #include <fstream>
 #include <string>
 #include <sys/stat.h>
+#include <vector>
 
 #include <switch.h>
 
 #include "App.h"
 #include "ArmorTab.h"
 #include "Canvas.h"
+#include "DishesTab.h"
+#include "ExpTab.h"
 #include "Graphics/InitGL.h"
 #include "Header.h"
 #include "ItemIcons.h"
@@ -17,6 +20,7 @@
 #include "ManualProgress.h"
 #include "Map.h"
 #include "Measure.h"
+#include "ReserveTab.h"
 #include "SavefileIO.h"
 #include "Settings.h"
 #include "SwitchStyle.h"
@@ -113,7 +117,7 @@ namespace
     }
 
     // The bar at the top, with where the progress comes from
-    void RenderHeader(int section, int sections, bool saveRead)
+    void RenderHeader(int section, const std::vector<int>& sections, bool saveRead)
     {
         glm::vec3 dot(0.0f);
         bool hasDot = false;
@@ -127,6 +131,31 @@ namespace
             source = brief = Localization::Get(Localization::Text::ReadingSave); // the first frames
         const int rupees = SavefileIO::CurrentState.loadedSavefile ? SavefileIO::CurrentState.save->rupees : -1;
         Header::Render(section, sections, rupees, source, brief, hasDot ? &dot : nullptr);
+    }
+
+    // Those whose file is on the SD card
+    std::vector<int> Sections()
+    {
+        std::vector<int> sections(1, Header::Map);
+        if (DishesTab::HasData())
+            sections.push_back(Header::Dishes);
+        if (ReserveTab::HasData())
+            sections.push_back(Header::Reserve);
+        if (ArmorTab::HasData())
+            sections.push_back(Header::Armor);
+        if (ExpTab::HasData())
+            sections.push_back(Header::Exp);
+        return sections;
+    }
+
+    // The section `step` places after another, around
+    int Next(const std::vector<int>& sections, int section, int step)
+    {
+        const int count = static_cast<int>(sections.size());
+        int at = 0;
+        while (at + 1 < count && sections[at] != section)
+            ++at;
+        return sections[(at + step + count) % count];
     }
 }
 
@@ -180,8 +209,10 @@ int main()
     LoadManualProgress();
 
     ItemIcons::Init();
-    const int sections = ArmorTab::HasData() ? Header::SectionCount : 1;
+    const std::vector<int> sections = Sections();
+    Map::m_HasSections = sections.size() > 1;
     int section = Header::Map;
+    int asked = Header::Map; // the one that has places on the map: B goes back to it
     bool firstFrameDrawn = false;
     bool saveRead = false;
     while (appletMainLoop())
@@ -194,34 +225,51 @@ int main()
         if (Map::NoticeOpen())
             section = Header::Map;
         else if (pressed & (HidNpadButton_L | HidNpadButton_R))
-            section = (section + (pressed & HidNpadButton_R ? 1 : sections - 1)) % sections;
+            section = Next(sections, section, pressed & HidNpadButton_R ? 1 : -1);
 
         const glm::vec4& around = SwitchStyle::Background; // around the map
         glClearColor(around.r, around.g, around.b, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
         Ui::Tick();
-        if (section == Header::Map)
+        switch (section)
         {
+        case Header::Dishes: DishesTab::Update(pad); break;
+        case Header::Reserve: ReserveTab::Update(pad); break;
+        case Header::Armor: ArmorTab::Update(pad); break;
+        case Header::Exp: ExpTab::Update(pad); break;
+        default:
             Map::Update();
             Map::Render();
             if (Map::TakeTripBack())
-                section = Header::Armor;
+                section = asked;
         }
-        else
-            ArmorTab::Update(pad);
         if (!Map::NoticeOpen()) // the notice is over everything
         {
             Canvas::Begin();
             RenderHeader(section, sections, saveRead);
-            if (section == Header::Armor)
-                ArmorTab::Render();
+            switch (section)
+            {
+            case Header::Dishes: DishesTab::Render(); break;
+            case Header::Reserve: ReserveTab::Render(); break;
+            case Header::Armor: ArmorTab::Render(); break;
+            case Header::Exp: ExpTab::Render(); break;
+            default: break;
+            }
             Canvas::End();
         }
+        // What a section asks the map to show
+        std::vector<PlaceLayer::Set> places;
+        int first = 0;
         const int piece = ArmorTab::TakeRequest();
+        const bool material = ReserveTab::TakeRequest(places, first) || DishesTab::TakeRequest(places, first), enemy = ExpTab::TakeRequest(places, first);
         if (piece >= 0)
-        {
             Map::ShowArmor(piece);
+        else if (material || enemy)
+            Map::ShowPlaces(std::move(places), first, material ? Localization::Text::HintSource : Localization::Text::HintEnemy);
+        if (piece >= 0 || material || enemy)
+        {
+            asked = section;
             section = Header::Map;
         }
 

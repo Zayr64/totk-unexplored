@@ -74,6 +74,7 @@ namespace
         Data::Layer layer;
         bool back = false;
     } s_Trip;
+    Label s_SetHint = Label::HintSource; // what ZL and ZR change over the places of a section
 
     glm::vec2 s_Target(0.0f); // where the camera glides to
     bool s_HasTarget = false;
@@ -215,6 +216,63 @@ namespace
         GlideTo(place.position);
     }
 
+    // The map glides to the mark of the places shown; of others than before, from near enough to see what is around
+    void GoToMark(bool others)
+    {
+        if (others)
+            Map::m_Zoom = std::max(2.8f, std::min(6.0f, Map::m_Zoom));
+        PlaceLayer::Prepare();
+        Map::SetLayer(PlaceLayer::TargetLayer());
+        GlideTo(PlaceLayer::Target());
+    }
+
+    // Another section shows places on the map: how it was, for B, unless it is already away from there
+    void BeginTrip()
+    {
+        if (!PlaceCard::IsOpen() && !PlaceLayer::IsOpen())
+            s_Trip = {Map::m_CameraPosition, Map::m_Zoom, Map::m_Layer, false};
+        PlaceLayer::Close();
+        Map::CloseInfoPanels();
+    }
+
+    void EndTrip()
+    {
+        PlaceLayer::Close();
+        Map::CloseInfoPanels();
+        Map::SetLayer(s_Trip.layer);
+        Map::m_CameraPosition = s_Trip.camera;
+        Map::m_Zoom = s_Trip.zoom;
+        s_HasTarget = false;
+        s_Trip.back = true;
+    }
+
+    // The buttons over the places of a section. True for those it takes from the map.
+    bool UpdatePlaces(u64 pressed)
+    {
+        if (pressed & HidNpadButton_B)
+            EndTrip();
+        else if (pressed & HidNpadButton_X)
+            PlaceLayer::Close(); // the whole map, where it is
+        else if ((pressed & (HidNpadButton_ZL | HidNpadButton_ZR)) && PlaceLayer::SetCount() > 1)
+        {
+            PlaceLayer::StepSet(pressed & HidNpadButton_ZR ? 1 : -1);
+            GoToMark(true);
+        }
+        else if ((pressed & (HidNpadButton_Up | HidNpadButton_Down)) && PlaceLayer::HasOtherLayers())
+        {
+            PlaceLayer::StepLayer(pressed & HidNpadButton_Up ? 1 : -1);
+            GoToMark(true);
+        }
+        else if (pressed & (HidNpadButton_A | HidNpadButton_Right | HidNpadButton_Left))
+        {
+            PlaceLayer::StepStop(pressed & HidNpadButton_Left ? -1 : 1);
+            GoToMark(false);
+        }
+        else
+            return false;
+        return true;
+    }
+
     void OpenObject(int object)
     {
         Map::CloseInfoPanels();
@@ -343,11 +401,6 @@ namespace
         Ui::FlushShapes(Map::m_ProjectionMatrix); // on the map, which the zoom of the interface does not change
     }
 
-    bool ArmorHasSection()
-    {
-        return !Armor::Pieces().empty();
-    }
-
     // What each button does right now, for the bar at the bottom. `context` goes on its left.
     void BuildHints(std::vector<Ui::Hint>& hints, std::string& context)
     {
@@ -378,6 +431,19 @@ namespace
                 add("Y", Label::HintLink);
             add("B X", Label::HintClose, 2);
         }
+        else if (PlaceLayer::IsOpen())
+        {
+            if (PlaceLayer::StopCount() > 1)
+                add("A", Label::HintNext, 2);
+            if (PlaceLayer::SetCount() > 1)
+                add("ZL ZR", s_SetHint, 2);
+            if (PlaceLayer::HasOtherLayers())
+                add("Up/Down", Label::HintLayer);
+            if (HasPlayerPosition())
+                add("Y", Label::HintLink);
+            add("B", Label::HintBack, 2);
+            add("X", Label::HintWholeMap);
+        }
         else if (PlaceCard::IsOpen())
         {
             if (PlaceCard::Count() > 1)
@@ -407,7 +473,7 @@ namespace
                 add("Y", Label::HintLink);
             add("ZR", Label::HintHeroPath);
             add("X", Label::HintLegend);
-            if (ArmorHasSection())
+            if (Map::m_HasSections)
                 add("L R", Label::HintSection);
         }
         add("LS", Label::HintResetZoom, 0);
@@ -419,8 +485,11 @@ namespace
         if (SavefileIO::CurrentState.loadedSavefile && !Map::NoticeOpen())
         {
             LayerBar::Render(Map::m_Layer);
-            DrawRegion();
-            const int aimed = LeftPanelOpen() ? -1 : NearestShown(Map::m_CameraPosition, AimRadius / Map::m_Zoom);
+            if (PlaceLayer::IsOpen())
+                PlaceLayer::RenderPanel(Map::m_Layer);
+            else
+                DrawRegion();
+            const int aimed = LeftPanelOpen() || PlaceLayer::IsOpen() ? -1 : NearestShown(Map::m_CameraPosition, AimRadius / Map::m_Zoom);
             if (aimed >= 0)
                 AimList::Render(StackAt(aimed));
         }
@@ -536,6 +605,7 @@ void Map::Destroy()
     delete s_HeroPath;
     s_HeroPath = nullptr;
     PlaceCard::Close();
+    PlaceLayer::Close();
     AimList::Destroy();
     LayerBar::Destroy();
     for (MapIcons(&looks)[Data::MostLooks] : s_Icons)
@@ -610,10 +680,13 @@ void Map::Update()
 {
     if (m_Pad == nullptr)
         return;
-    const u64 pressed = padGetButtonsDown(m_Pad);
+    u64 pressed = padGetButtonsDown(m_Pad);
     const bool loaded = SavefileIO::CurrentState.loadedSavefile;
     // The notice takes the buttons: nothing moves behind it.
     const bool notice = NoticeOpen();
+    const bool places = PlaceLayer::IsOpen();
+    if (places && !notice)
+        pressed = UpdatePlaces(pressed) ? 0 : pressed & ~static_cast<u64>(HidNpadButton_ZL | HidNpadButton_ZR);
 
     constexpr float deadzone = 0.1f;
     const auto stick = [](int which)
@@ -662,14 +735,8 @@ void Map::Update()
                 GlideToLink();
         }
         if ((pressed & HidNpadButton_B) && PlaceCard::IsOpen())
-        {
-            SetLayer(s_Trip.layer);
-            m_CameraPosition = s_Trip.camera;
-            m_Zoom = s_Trip.zoom;
-            s_HasTarget = false;
-            s_Trip.back = true;
-        }
-        if (pressed & HidNpadButton_B)
+            EndTrip();
+        else if (pressed & HidNpadButton_B)
             CloseInfoPanels(); // only one is open at a time
 
         const glm::vec2 move = stick(0);
@@ -680,7 +747,7 @@ void Map::Update()
         }
     }
 
-    if (!notice && !LeftPanelOpen())
+    if (!notice && !places && !LeftPanelOpen())
     {
         // The D-Pad moves the map under the aim: a step for each press, then it keeps going while held.
         const u64 dpad = HidNpadButton_Left | HidNpadButton_Right | HidNpadButton_Up | HidNpadButton_Down;
@@ -756,7 +823,7 @@ void Map::Update()
                 s_HasTarget = false;
                 if (loaded && LayerBar::LayerAt(uiTouch, layer))
                     SetLayer(layer);
-                else if (!loaded || !OpenNearestObject(ScreenToMap(touch)))
+                else if (!loaded || PlaceLayer::IsOpen() || !OpenNearestObject(ScreenToMap(touch)))
                 {
                     s_IsDragging = true;
                     s_PrevTouch = touch;
@@ -788,11 +855,16 @@ void Map::Render()
     const bool loaded = SavefileIO::CurrentState.loadedSavefile;
     if (loaded)
     {
-        if (m_HeroPath)
-            RenderHeroPath();
-        RenderPaths();
-        RenderIcons();
-        RenderSelectedObjectHighlight();
+        if (PlaceLayer::IsOpen())
+            PlaceLayer::Render(m_Layer);
+        else
+        {
+            if (m_HeroPath)
+                RenderHeroPath();
+            RenderPaths();
+            RenderIcons();
+            RenderSelectedObjectHighlight();
+        }
         RenderPlayer();
         if (PlaceCard::IsOpen() && PlaceCard::Current().layer == m_Layer)
             PlaceCard::RenderPin(&m_ProjectionMatrix, MapToScreen(PlaceCard::Current().position));
@@ -936,12 +1008,22 @@ void Map::ShowArmor(int index)
     std::stable_sort(places.begin(), places.end(), [&](const PlaceCard::Place& a, const PlaceCard::Place& b) {
         return glm::distance(a.position, from) < glm::distance(b.position, from);
     });
-    s_Trip = {m_CameraPosition, m_Zoom, m_Layer, false};
-    CloseInfoPanels();
+    BeginTrip();
     PlaceCard::Open(piece.name, ItemIcons::HasItem(piece.actor) ? ItemIcons::ItemPath(piece.actor)
                                                                 : Data::IconOf(Data::ObjectType::RareChest, 0), std::move(places));
     m_Zoom = std::max(m_Zoom, 1.2f); // what is around it
     GoToPlace();
+}
+
+void Map::ShowPlaces(std::vector<PlaceLayer::Set> sets, int first, Label setHint)
+{
+    if (sets.empty())
+        return;
+    BeginTrip();
+    s_SetHint = setHint;
+    PlaceLayer::Open(std::move(sets), first, HasPlayerPosition() ? PlayerMapPosition() : m_CameraPosition,
+                     HasPlayerPosition() ? PlayerLayer() : m_Layer);
+    GoToMark(true);
 }
 
 bool Map::TakeTripBack()
@@ -991,6 +1073,7 @@ glm::mat4 Map::m_ViewMatrix = glm::mat4(1.0f);
 glm::vec2 Map::m_CameraPosition = glm::vec2(0.0f);
 Data::Layer Map::m_Layer = Data::Layer::Surface;
 bool Map::m_HeroPath = false;
+bool Map::m_HasSections = false;
 std::vector<bool> Map::m_Found;
 Legend* Map::m_Legend = nullptr;
 ObjectInfo* Map::m_ObjectInfo = nullptr;

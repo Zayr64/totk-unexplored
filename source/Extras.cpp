@@ -2,6 +2,10 @@
 
 #include "Armor.h"
 #include "Chests.h"
+#include "Cooking.h"
+#include "Level.h"
+#include "Materials.h"
+#include "Places.h"
 #include "Quests.h"
 #include "Regions.h"
 
@@ -77,5 +81,13 @@ void Extras::Load(const std::string& folder, std::vector<std::string>& notes)
     notes.push_back("armor.txt: " + note);
     Regions::Load(folder + "/regions.txt", note);
     notes.push_back("regions.txt: " + note);
+    Level::Load(folder + "/level.txt", note);
+    notes.push_back("level.txt: " + note);
+    Places::Load(folder + "/places.txt", note);
+    notes.push_back("places.txt: " + note);
+    Materials::Load(folder + "/materials.txt", note);
+    notes.push_back("materials.txt: " + note);
+    Cooking::Load(folder + "/recipes.txt", note);
+    notes.push_back("recipes.txt: " + note);
     Data::Add(std::move(objects));
 }

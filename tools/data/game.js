@@ -18,6 +18,7 @@ function byml(d) {
     const raw = u(p);
     switch (t) {
       case 0xA0: return strings[raw];
+      case 0xA1: return d.subarray(raw + 4, raw + 4 + u(raw));
       case 0xD0: return !!raw;
       case 0xD1: return raw | 0;
       case 0xD2: return little ? d.readFloatLE(p) : d.readFloatBE(p);
@@ -111,9 +112,78 @@ class Game {
   get places() { return this.names ??= { ...this.message('LocationMsg/Location'), ...this.message('LocationMsg/Dungeon') }; }
 }
 
+// The game's conditions, as read by phatnguyen-v1/totk-progress (savefile.py, MIT): a program in postfix. As the app runs
+// it: "b<flag>" a flag, "e<flag>=<value>,<value>..." any of those values, then & | !
+const Lists = [2946861051, 3613283047]; // SaveParser::Lists: the flags the app reads out of a list
+function conditions(game) {
+  const index = list => new Map(list.map(f => [f.Hash >>> 0, f]));
+  const bools = index(game.flags.Bool), enums = index(game.flags.Enum), programs = index(game.flags.BoolExp);
+  return name => {
+    const run = h => {
+      if (bools.has(h)) return ['b' + h];
+      const program = programs.get(h);
+      if (!program) throw Error('no condition ' + name);
+      const out = [];
+      let of = null;
+      for (const [code, arg, at] of program.Values) {
+        const op = Number(code), value = Number(arg);
+        if (op === 0) out.push('b' + value);
+        else if (op === 8) {
+          if (!Lists.includes(value)) throw Error(`a list the app does not read: ${value}, in ${name}`);
+          out.push(`l${value}=${Number(at)}`);
+        } else if (op === 10) out.push(...run(value));
+        else if (op === 1 || op === 12) of = { flag: value, after: op === 12 };
+        else if (op === 2) {
+          const steps = enums.get(of.flag).Values.map(Number), step = steps.indexOf(value);
+          if (step < 0) throw Error('no such step in ' + name);
+          const values = of.after ? steps.slice(step + 1) : [value];
+          if (!values.length) throw Error('never true: ' + name);
+          out.push(`e${of.flag}=${values.join(',')}`);
+        } else if (op >= 3 && op <= 5) out.push('&|!'[op - 3]);
+        else throw Error(`operation ${op} in ${name}`);
+      }
+      return out;
+    };
+    const program = run(hash(name));
+    let depth = 0;
+    for (const t of program) { depth += t === '!' ? 0 : /[&|]/.test(t) ? -1 : 1; if (depth < 1) throw Error('a broken program: ' + name); }
+    if (depth !== 1) throw Error('a broken program: ' + name);
+    return program.join(' ');
+  };
+}
+
 const base = p => p ? p.replace(/^.*\//, '').replace(/\..*$/, '') : '';
 const layerOf = (field, height) => field === 'MinusField' ? 0 : height >= 750 ? 2 : 1; // Data::Layer
 const line = text => text.replace(/\s+/g, ' ').trim();
+
+// The town, stable or area a point is in, by the nearest one within 300 m; empty for none
+function placeNames(game) {
+  const places = [];
+  for (const file of game.list('Banc', /locationarea\.byml/)) {
+    const lists = byml(game.read(file)) || {};
+    for (const kind of ['City', 'District', 'Stable'])
+      for (const l of lists[kind] || []) if (l.Trans?.[0] && game.places[base(l.LocationName)]) places.push([l.Trans[0], line(game.places[base(l.LocationName)])]);
+  }
+  return at => { const near = places.map(([p, n]) => [Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]), n]).sort((a, b) => a[0] - b[0])[0]; return near && near[0] < 300 ? near[1] : ''; };
+}
+
+// The hidden level's table and its enemies: `counts` is which one a variant counts as (an armored Bokoblin is a Bokoblin)
+function enemyData(game) {
+  const boot = sarc(game.one('Pack', /\/Bootup\..*pack/));
+  const level = byml(boot['GameBalance/LevelSensorTargetDefine/Default.game__gamebalance__LevelSensorTargetDefine.bgyml']);
+  const counts = new Map(byml(game.one('RSDB', /\/ActorInfo\./)).filter(r => r.ActorName).map(r => [r.__RowId, r.ActorName]));
+  const book = { ...game.message('StaticMsg/Reference'), ...game.message('ActorMsg/PictureBook') }, items = { ...game.message('ActorMsg/PouchContent'), ...game.message('ActorMsg/Attachment') };
+  // The bosses fought again have no name of their own; the text calls the swarm an enemy
+  const nameOf = actor => line([actor, 'Enemy_' + actor, counts.get(actor), actor.replace(/_Underground$/, '')].map(a => book[a + '_Name'] || items[a + '_Name']).find(Boolean) || '');
+  const named = actor => nameOf(actor) + (actor.endsWith('_Underground') && nameOf(actor) ? ' (Depths)' : '');
+  return { level, counts, nameOf: named, steps: list => Object.values(list).find(Array.isArray) };
+}
+
+// The files with what is placed on the three maps, each thing once; the layer of a place in one of them, and its cave
+const MapFiles = /^Banc\/(MainField|MinusField)\/([A-J]-\d_(Static|Dynamic)|(Sky|Cave|DeepHole|LargeDungeon|Castle)\/.*)\.bcett\.byml/;
+// The low sky islands are under the height where the map changes, and the temples of the sky are not among its files
+const placedLayer = (file, height) => file.includes('/Sky/') || height >= 1000 ? 2 : Math.min(1, layerOf(file.split('/')[1], height));
+const caveOf = (game, file) => { const cave = file.match(/\/Cave\/((?:Cave|Well)_(?:[A-Za-z]+_)?\d{4})/); return cave ? line(game.places[cave[1]] || '') : ''; };
 
 // Writes a data file: its first line, one line per entry, and how many lines there are before the last one
 function write(file, header, lines) {
@@ -121,4 +191,4 @@ function write(file, header, lines) {
   fs.writeFileSync(file, [header, ...lines, `END ${lines.length + 1}`].join('\n') + '\n');
 }
 
-module.exports = { Game, byml, sarc, msbt, hash, base, layerOf, line, write };
+module.exports = { Game, MapFiles, byml, sarc, msbt, hash, base, caveOf, conditions, enemyData, layerOf, line, placeNames, placedLayer, write };

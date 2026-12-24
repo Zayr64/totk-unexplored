@@ -3,7 +3,7 @@
 // from sdmc:/switch/totk-companion/. It is made from the user's own game and stays out of this repository.
 // Needs: Banc/{MainField,MinusField,SmallDungeon}, GameData, Mals/USen, RSDB/PouchActorInfo.
 // What hides a chest: the links and groups of the placement data, as read by phatnguyen-v1/totk-progress (hints.py, MIT).
-const { Game, byml, hash, base, layerOf, line, write } = require('./game.js');
+const { Game, byml, hash, base, caveOf, line, placedLayer, write } = require('./game.js');
 const game = new Game(process.argv[2]);
 
 const items = { ...game.message('ActorMsg/Attachment'), ...game.message('ActorMsg/PouchContent') }, missing = new Set();
@@ -89,10 +89,8 @@ for (const c of field) {
   // What is kept for good counts as had however it came; an armor, at any of its levels
   const had = [];
   if (forGood) for (let l = drop; l && had.length < 6; l = upgrade.get(l)) had.push(hash('IsGet.' + l));
-  const cave = file.match(/\/Cave\/((?:Cave|Well)_(?:[A-Za-z]+_)?\d{4})/);
-  // The low sky islands are under the height where the map changes, and the temples of the sky are not among its files
   const [x, y, z] = a.Translate.map(v => v.toFixed(2));
-  lines.push(['chest', id, flag, x, y, z, file.includes('/Sky/') || y >= 1000 ? 2 : Math.min(1, layerOf(file.split('/')[1], y)), rare ? 1 : 0, kind, hidden(c), had.join(',') || '-', full(c), cave ? line(game.places[cave[1]] || '') : ''].join('\t'));
+  lines.push(['chest', id, flag, x, y, z, placedLayer(file, y), rare ? 1 : 0, kind, hidden(c), had.join(',') || '-', full(c), caveOf(game, file), kind === 'weapon' ? single(drop) : '-'].join('\t'));
   const k = (rare ? 'rare ' : '') + kind;
   count[k] = (count[k] || 0) + 1;
 }
@@ -101,7 +99,7 @@ for (const c of kept.filter(c => c.file.includes('/SmallDungeon/'))) {
   if (!bools.has(flag)) { report.noFlag++; continue; }
   shrines.push(['shrine', hash('DungeonState.' + shrine), flag, full(c)].join('\t'));
 }
-write(process.argv[3], '# TOTK_COMPANION_CHESTS 1', [...lines, ...shrines]);
+write(process.argv[3], '# TOTK_COMPANION_CHESTS 2', [...lines, ...shrines]);
 const by = i => Object.entries(lines.reduce((r, l) => { const v = l.split('\t')[i]; r[v] = (r[v] || 0) + 1; return r; }, {})).map(e => e.join(' ')).join(', ');
 console.log(`${files.length} files, ${chests.length} chests: ${lines.length} on the map, ${shrines.length} in shrines, left out`, report);
 console.log('kinds', count, '| layers', by(6), '| hidden', by(9), '| own flag', lines.filter(l => l.split('\t')[2] !== '0').length);

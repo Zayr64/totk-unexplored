@@ -16,12 +16,13 @@ namespace Quests
     constexpr uint32_t ReadyValue = 398436934;     // "Ready": it can be taken
     constexpr uint32_t CompleteValue = 1275749364; // "Complete"
 
-    // A condition of the game, in postfix: flags, and flags with one of some values, joined by and, or, not.
+    // A condition of the game, in postfix: flags (b1), flags of a list (l1=0), and flags with one of some values, joined by and, or, not.
     struct Term
     {
         enum class Kind : uint8_t
         {
             Flag,
+            InList, // a flag of a list, the one of its value
             Value,
             And,
             Or,

@@ -16,6 +16,13 @@ Companion, a fork of [lud99/botw-unexplored](https://github.com/lud99/botw-unexp
   and for those in progress the current step and where the game marks it. *
 - Armor: every piece by what can be done with it (upgrade now, what it is short of, where to get it), with the materials and
   rupees of the save, and the places where it is got on the map. *
+- Dishes: the best dish of each effect with the ingredients of the save, and the cheapest one as strong. By default it
+  leaves alone the materials the armor still takes. And the dishes of the game's recipe book never made: those there is
+  everything for, and what the others are short of, on the map. *
+- Reserve: the materials the armor still takes, how many there are, and where each one comes from (in the wild, ore,
+  animals, enemies, shops), with the chance and the nearest place. *
+- EXP: the points of the game's hidden level, the level each family of enemies changes at, and which enemies still give
+  points, on the map. A weapon's chest says what it gives at the current level. *
 - Hero's Path: where Link walked, layer by layer, from the file the game keeps for it.
 - The map in high resolution, a pixel a metre in the three layers, when zoomed in. *
 - The region of the Skyview Tower under the aim, and how many of the things shown are missing in it. *
@@ -37,7 +44,7 @@ The bar at the bottom shows what each button does in the current screen.
 | Left stick, D-pad, touch | Move the map |
 | Right stick | Zoom |
 | A | Open what is under the aim, or go to the nearest thing missing |
-| L, R | Map or Armor |
+| L, R | Map, Dishes, Reserve, Armor or EXP |
 | ZL | Next layer (or touch one at the right of the screen) |
 | ZR | Hero's Path on and off |
 | Y | Go to Link; on a card, mark as found (with the game open) |
@@ -46,7 +53,8 @@ The bar at the bottom shows what each button does in the current screen.
 | Left stick click | Reset the zoom, on Link |
 | + | Exit |
 
-In Armor, ZL and ZR change the group, and A shows on the map where the piece is got.
+In the lists, ZL and ZR change the group, and A shows the item on the map; there, A goes to the next nearest place, ZL and ZR
+change what it comes from, and B goes back to the list. In Dishes, Y takes in the materials set aside for the armor.
 
 ## On the SD card
 
@@ -59,10 +67,13 @@ In Armor, ZL and ZR change the group, and A shows on the map where the piece is 
 - `saves/<profile>/slot_0N/`: the copy of the save shown last
 - `chests.txt`, `quests.txt`, `armor.txt` (optional): what `tools/data/` makes. Without one, what it is for does not show.
 - `regions.txt` (optional): what each Skyview Tower uncovers.
+- `level.txt`, `places.txt`, `materials.txt`, `recipes.txt` (optional): the hidden level; where the enemies, materials, ore
+  and animals are; what each material comes from; the cooking.
 - `map-hd/` (optional, 240 MB): the map in high resolution, a folder for each layer. It is read by parts, up to 27 MB of it
   at a time.
 - `icons/` (optional): a PNG here takes the place of the one with the same name in `romfs/icons/`; `icons/items/` has the
-  pictures of the armor and materials, by their code in the game, and `icons/ui/` those of the bar at the top
+  pictures of the armor, materials and dishes, by their code in the game, `icons/enemies/` those of the enemies, and
+  `icons/ui/` those of the bar at the top and of the effects
 - `fonts/` (optional): `text.bin` and `title.bin`, the letters of a font as pictures. Without them the app takes those of
   the BotW Companion, or the console's own font.
 
@@ -74,7 +85,8 @@ With devkitPro and `switch-mesa switch-glad switch-glm switch-freetype`: `make`.
 - `tools/hostview/`: the app on a PC, for screenshots (see its README).
 - `tools/map_dds.cpp`: makes the pictures of `romfs/map/` from those of `tools/map/` (`--crop 374`).
 - `tools/data/`: makes the files for the SD card from the game's files, with Node.js:
-  `node gen_chests.js <folder with the game's files> chests.txt`, and the same for `gen_quests.js` and `gen_armor.js`.
+  `node gen_chests.js <folder with the game's files> chests.txt`, and the same for `gen_quests.js`, `gen_armor.js`, `gen_level.js`
+  and `gen_recipes.js`; `gen_places.js` takes two names, `places.txt` and `materials.txt`. `icons.js` and `icons.cpp` make `icons/`.
   `map_hd.sh` makes `map-hd/`; `regions.cpp` and then `gen_regions.js`, `regions.txt`.
 - `tools/zayr_dados.py`: the corrections to the data of `romfs/map_data.json`.
 
@@ -86,4 +98,7 @@ With devkitPro and `switch-mesa switch-glad switch-glm switch-freetype`: `make`.
   names, positions and the list the game's percentage counts
 - [coenraadhuman/hyrule-progress](https://github.com/coenraadhuman/hyrule-progress): how the tiles of the game's map and the
   masks of its towers are laid out
+- [stonelantern/totk-notes](https://github.com/stonelantern/totk-notes): how the game works out its hidden level and picks the
+  weapons
+- [shin2344234/totk-cook-helper](https://github.com/shin2344234/totk-cook-helper): the rules of the cooking
 - [nothings/stb](https://github.com/nothings/stb), [nlohmann/json](https://github.com/nlohmann/json)

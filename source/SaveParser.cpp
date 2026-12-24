@@ -158,6 +158,12 @@ bool SaveParser::Parse(const uint8_t* data, size_t size, Save& save, std::string
     }
     read.rupees = static_cast<int>(std::min(read.Value(RupeesHash), 999999u));
     ReadPouch(data, size, read);
+    for (const uint32_t flags : Lists)
+    {
+        const size_t at = read.Value(flags);
+        if (at >= TableStart && at + 8 <= size && ReadU32(data, at) > 0 && ReadU32(data, at) <= 32)
+            read.lists[flags] = ReadU32(data, at + 4);
+    }
     save = std::move(read);
     return true;
 }

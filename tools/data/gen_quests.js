@@ -2,43 +2,10 @@
 // The quests: where each one is taken and from whom, what it waits for, and the log's text and the markers of every step.
 // The file the app reads from sdmc:/switch/totk-companion/, made from the user's own game: it stays out of this repository.
 // Needs: Banc, GameData, Mals/USen, RSDB/Challenge.
-// The game's conditions, as read by phatnguyen-v1/totk-progress (savefile.py, MIT): a program in postfix.
-const { Game, byml, hash, base, layerOf, line, write } = require('./game.js');
+const { Game, byml, hash, base, conditions, layerOf, line, write } = require('./game.js');
 const game = new Game(process.argv[2]);
 
-const index = list => new Map(list.map(f => [f.Hash >>> 0, f]));
-const bools = index(game.flags.Bool), enums = index(game.flags.Enum), programs = index(game.flags.BoolExp);
-
-// A condition as the app runs it: "b<flag>" a flag, "e<flag>=<value>,<value>..." any of those values, then & | !
-function condition(name) {
-  const run = h => {
-    if (bools.has(h)) return ['b' + h];
-    const program = programs.get(h);
-    if (!program) throw Error('no condition ' + name);
-    const out = [];
-    let of = null;
-    for (const [code, arg] of program.Values) {
-      const op = Number(code), value = Number(arg);
-      if (op === 0) out.push('b' + value);
-      else if (op === 10) out.push(...run(value));
-      else if (op === 1 || op === 12) of = { flag: value, after: op === 12 };
-      else if (op === 2) {
-        const steps = enums.get(of.flag).Values.map(Number), at = steps.indexOf(value);
-        if (at < 0) throw Error('no such step in ' + name);
-        const values = of.after ? steps.slice(at + 1) : [value];
-        if (!values.length) throw Error('never true: ' + name);
-        out.push(`e${of.flag}=${values.join(',')}`);
-      } else if (op >= 3 && op <= 5) out.push('&|!'[op - 3]);
-      else throw Error(`operation ${op} in ${name}`);
-    }
-    return out;
-  };
-  const program = run(hash(name));
-  let depth = 0;
-  for (const t of program) { depth += t === '!' ? 0 : /[&|]/.test(t) ? -1 : 1; if (depth < 1) throw Error('a broken program: ' + name); }
-  if (depth !== 1) throw Error('a broken program: ' + name);
-  return program.join(' ');
-}
+const condition = conditions(game), enums = new Map(game.flags.Enum.map(f => [f.Hash >>> 0, f]));
 
 const rows = byml(game.one('RSDB', /Challenge/));
 const point = p => { const q = p.Pos || p.AlternativePos; return q && (q.X || q.Z) ? [q.X, q.Y, q.Z] : null; };

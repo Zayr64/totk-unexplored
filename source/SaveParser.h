@@ -30,6 +30,9 @@ namespace SaveParser
     constexpr uint32_t ClearValue = 1654019904; // "Clear": a shrine completed, a Korok taken to its friend
     constexpr uint32_t OpenValue = 404286466;   // "Open": a lightroot lit
 
+    // The lists of flags (32 at most) the app looks into: the switches of two temples
+    constexpr uint32_t Lists[] = {2946861051, 3613283047};
+
     // The hash of a flag's name
     uint32_t Hash(const std::string& name);
 
@@ -42,6 +45,7 @@ namespace SaveParser
         float position[3] = {0.0f, 0.0f, 0.0f};
         int rupees = 0;
         std::map<std::string, int> materials;
+        std::unordered_map<uint32_t, uint32_t> lists; // the flags of each of Lists, a bit each
         std::unordered_set<uint32_t> armor; // the flags of having them ("IsGet.<code>") of the pieces in the pouch
 
         // The value of a flag, 0 when the save does not have it

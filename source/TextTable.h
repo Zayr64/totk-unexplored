@@ -14,6 +14,8 @@ namespace TextTable
     // another kind or version, or it is cut; with true the note says what was read. The note is for the log.
     bool Parse(const std::string& text, const std::string& name, int version, std::vector<Row>& rows, std::string& note);
     bool Load(const std::string& path, const std::string& name, int version, std::vector<Row>& rows, std::string& note);
+    // The whole of a file; false, with why in `note`, when it is not there
+    bool ReadFile(const std::string& path, std::string& text, std::string& note);
 
     bool ReadHash(const std::string& text, uint32_t& value); // 32 bits, decimal
     bool ReadId(const std::string& text, uint64_t& value);

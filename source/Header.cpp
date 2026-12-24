@@ -23,7 +23,7 @@ namespace
         const char* title;
         const char* icon;
     };
-    const Tab Tabs[] = {{"Map", "tab-map"}, {"Armor", "tab-armor"}};
+    const Tab Tabs[] = {{"Map", "tab-map"}, {"Dishes", "tab-dishes"}, {"Reserve", "tab-reserve"}, {"Armor", "tab-armor"}, {"EXP", "tab-exp"}};
     static_assert(sizeof(Tabs) / sizeof(Tabs[0]) == Header::SectionCount, "Every section has its tab");
 }
 
@@ -32,7 +32,7 @@ float Header::Height()
     return (Canvas::HeaderHeight + 1.0f) * Canvas::Zoom;
 }
 
-void Header::Render(int section, int sections, int rupees, const std::string& source, const std::string& brief, const glm::vec3* dot)
+void Header::Render(int section, const std::vector<int>& sections, int rupees, const std::string& source, const std::string& brief, const glm::vec3* dot)
 {
     Font& font = ::Map::m_Font;
     ShapeBatch& shapes = Ui::Shapes();
@@ -41,7 +41,7 @@ void Header::Render(int section, int sections, int rupees, const std::string& so
     SwitchStyle::BarLine(shapes, 0.0f, Canvas::Width, Canvas::Height - Canvas::HeaderHeight);
 
     float x = Margin;
-    for (int i = 0; i < sections; ++i)
+    for (const int i : sections)
     {
         const float left = x;
         const glm::vec3 color = SwitchStyle::TabTitleColor(i == section);

@@ -117,6 +117,11 @@ std::string ItemIcons::ItemPath(const std::string& code)
     return Folder + "items/" + code + ".png";
 }
 
+std::string ItemIcons::EnemyPath(const std::string& code)
+{
+    return Folder + "enemies/" + code + ".png";
+}
+
 bool ItemIcons::HasItem(const std::string& code)
 {
     return Get(ItemPath(code)) != nullptr;
@@ -130,6 +135,11 @@ bool ItemIcons::HasUi(const std::string& name)
 void ItemIcons::Item(const std::string& code, float x, float top, float size, const glm::vec4& tint)
 {
     Queue(ItemPath(code), x, top, size, tint);
+}
+
+void ItemIcons::Enemy(const std::string& code, float x, float top, float size, const glm::vec4& tint)
+{
+    Queue(EnemyPath(code), x, top, size, tint);
 }
 
 void ItemIcons::Ui(const std::string& name, float x, float top, float size, const glm::vec4& tint)

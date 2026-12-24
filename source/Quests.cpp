@@ -106,17 +106,19 @@ bool Quests::ReadCondition(const std::string& text, Condition& condition)
         else
         {
             const size_t equals = word.find('=');
-            term.kind = word[0] == 'e' ? Term::Kind::Value : Term::Kind::Flag;
-            if ((word[0] == 'e') != (equals != std::string::npos) || (word[0] != 'e' && word[0] != 'b') ||
+            term.kind = word[0] == 'e' ? Term::Kind::Value : word[0] == 'l' ? Term::Kind::InList : Term::Kind::Flag;
+            if ((word[0] != 'b') != (equals != std::string::npos) || (word[0] != 'e' && word[0] != 'b' && word[0] != 'l') ||
                 !TextTable::ReadHash(word.substr(1, equals == std::string::npos ? equals : equals - 1), term.flag))
                 return false;
-            if (term.kind == Term::Kind::Value)
+            if (term.kind != Term::Kind::Flag)
                 for (const std::string& value : TextTable::List(word.substr(equals + 1)))
                 {
                     term.values.push_back(0);
                     if (!TextTable::ReadHash(value, term.values.back()))
                         return false;
                 }
+            if (term.kind == Term::Kind::InList && (term.values.size() != 1 || term.values[0] > 31))
+                return false;
             ++depth;
         }
         condition.push_back(std::move(term));
@@ -131,6 +133,11 @@ bool Quests::Holds(const Condition& condition, const SaveParser::Save& save)
     {
         if (term.kind == Term::Kind::Flag)
             stack.push_back(save.Value(term.flag) != 0);
+        else if (term.kind == Term::Kind::InList)
+        {
+            const auto list = save.lists.find(term.flag);
+            stack.push_back(list != save.lists.end() && (list->second >> term.values[0] & 1));
+        }
         else if (term.kind == Term::Kind::Value)
         {
             const uint32_t now = save.Value(term.flag);

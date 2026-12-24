@@ -4,7 +4,7 @@
 // this repository.
 // Needs: Banc, GameData, Mals/USen, RSDB/PouchActorInfo, Pack/Actor/{Armor_,Npc_,TwnObj_DemonStatue,FldObj_AmosStatue}.
 // Which tables hold the shops and the upgrades: as read by phatnguyen-v1/totk-progress (build_outfits.py, MIT).
-const { Game, byml, sarc, hash, base, layerOf, line, write } = require('./game.js');
+const { Game, byml, sarc, hash, base, line, placedLayer, placeNames, write } = require('./game.js');
 const game = new Game(process.argv[2]);
 
 const items = game.message('ActorMsg/PouchContent'), npcs = game.message('ActorMsg/Npc'), buffs = game.message('StaticMsg/Buff');
@@ -51,19 +51,13 @@ for (const file of game.list('Pack/Actor', /\/(Npc_|TwnObj_DemonStatue|FldObj_Am
 for (const file of game.list('Banc', /^Banc\/(MainField|MinusField)\/.*\.bcett\.byml/))
   for (const a of byml(game.read(file)).Actors || []) {
     if (!a.Translate) continue;
-    const layer = file.includes('/Sky/') || a.Translate[1] >= 1000 ? 2 : Math.min(1, layerOf(file.split('/')[1], a.Translate[1]));
+    const layer = placedLayer(file, a.Translate[1]);
     const put = (map, key, value) => map.set(key, [...(map.get(key) || []), value]);
     if (shops.has(a.Gyaml)) put(stands, a.Gyaml, { at: a.Translate, layer });
     const drop = a.Gyaml?.startsWith('TBox_') && a.Dynamic?.Drop__DropActor || '';
     if (drop.startsWith('Armor_')) put(chests, drop, { at: a.Translate, layer, id: String(a.Hash) });
   }
-const places = [];
-for (const file of game.list('Banc', /locationarea\.byml/)) {
-  const lists = byml(game.read(file)) || {};
-  for (const kind of ['City', 'District', 'Stable'])
-    for (const l of lists[kind] || []) if (l.Trans?.[0] && game.places[base(l.LocationName)]) places.push([l.Trans[0], line(game.places[base(l.LocationName)])]);
-}
-const placeOf = at => { const near = places.map(([p, n]) => [Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]), n]).sort((a, b) => a[0] - b[0])[0]; return near && near[0] < 300 ? near[1] : ''; };
+const placeOf = placeNames(game);
 
 // The pieces: not the upgrades, the ones with the hood down (_B) nor a second one with the same name
 const armor = [...pouch.values()].filter(r => r.PouchCategory === 'Armor').map(r => r.__RowId);

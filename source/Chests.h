@@ -47,6 +47,7 @@ namespace Chests
         std::vector<uint32_t> had; // the flags of having what is in it, however it came: any of them
         std::string item;
         std::string cave; // the cave or well it is in; empty for the rest
+        std::string weapon; // the game's code of the one in it, which the hidden level turns into another (Level::WeaponAt)
     };
 
     // The chests of a shrine, by the flag of the shrine

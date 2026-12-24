@@ -15,12 +15,12 @@
 namespace
 {
     // A file with its END line
-    std::string File(const std::string& name, const std::string& lines)
+    std::string File(const std::string& name, const std::string& lines, int version = 1)
     {
         int count = 1;
         for (const char c : lines)
             count += c == '\n';
-        return "# " + name + " 1\n" + lines + "END " + std::to_string(count) + "\n";
+        return "# " + name + " " + std::to_string(version) + "\n" + lines + "END " + std::to_string(count) + "\n";
     }
 
     void TestTable()
@@ -32,6 +32,7 @@ namespace
         assert(!TextTable::Parse(File("OTHER", "a\n"), "KIND", 1, rows, note) && rows.empty());
         assert(!TextTable::Parse("", "KIND", 1, rows, note));
         assert(!TextTable::Parse("# KIND 1\na\nEND 9\n", "KIND", 1, rows, note)); // cut in the middle
+        assert(!TextTable::Parse("# KIND 1\na\nb\n", "KIND", 1, rows, note) && rows.empty()); // and before its last line
         assert(TextTable::Parse("# KIND 1\r\na\t2\r\nEND 2\r\n", "KIND", 1, rows, note) && rows[0][1] == "2");
         assert(!TextTable::Load("not there.txt", "KIND", 1, rows, note) && !note.empty());
 
@@ -49,18 +50,18 @@ namespace
     {
         std::string note;
         assert(Chests::Parse(File("TOTK_COMPANION_CHESTS",
-                                  "chest\t10\t0\t1\t2\t3\t1\t1\tarmor\tice\t70,71\tA tunic\tA cave\n"
-                                  "chest\t11\t21\t1\t2\t3\t0\t1\tweapon\t-\t-\tA sword\t\n"
-                                  "chest\t12\t0\t1\t2\t3\t1\t0\tarrows\t-\t-\tArrows\t\n"
-                                  "chest\t0\t0\t1\t2\t3\t1\t0\tarrows\t-\t-\tWithout an id\t\n"
-                                  "chest\t13\t0\t1\t2\t3\t5\t1\tweapon\t-\t-\tIn no layer\t\n"
-                                  "shrine\t30\t31\tArrows\nshrine\t30\t32\tA bow\n"), note));
+                                  "chest\t10\t0\t1\t2\t3\t1\t1\tarmor\tice\t70,71\tA tunic\tA cave\t-\n"
+                                  "chest\t11\t21\t1\t2\t3\t0\t1\tweapon\t-\t-\tA sword\t\tWeapon_1\n"
+                                  "chest\t12\t0\t1\t2\t3\t1\t0\tarrows\t-\t-\tArrows\t\t-\n"
+                                  "chest\t0\t0\t1\t2\t3\t1\t0\tarrows\t-\t-\tWithout an id\t\t-\n"
+                                  "chest\t13\t0\t1\t2\t3\t5\t1\tweapon\t-\t-\tIn no layer\t\t-\n"
+                                  "shrine\t30\t31\tArrows\nshrine\t30\t32\tA bow\n", 2), note));
         assert(note.find("2 lines not read") != std::string::npos);
         assert(Chests::Rare().size() == 2 && Chests::CommonCount() == 1);
         const Chests::Chest& tunic = Chests::Rare()[0];
         const Chests::Chest& sword = Chests::Rare()[1];
         assert(tunic.way == Chests::Way::Ice && tunic.cave == "A cave" && tunic.group == Chests::Group::Armor);
-        assert(sword.way == Chests::Way::None && sword.group == Chests::Group::Weapon && sword.layer == Data::Layer::Depths);
+        assert(sword.way == Chests::Way::None && sword.group == Chests::Group::Weapon && sword.layer == Data::Layer::Depths && sword.weapon == "Weapon_1" && tunic.weapon.empty());
 
         SaveParser::Save save;
         assert(!Chests::IsOpened(tunic, save) && !Chests::IsHad(tunic, save) && !Chests::IsOpened(sword, save));
@@ -99,6 +100,8 @@ namespace
         save.flags[1] = 1;
         save.flags[2] = 5;
         assert(Holds("b1", save) && !Holds("b3", save) && Holds("b3 !", save) && Holds("e2=4,5", save) && !Holds("e2=4", save));
+        save.lists[7] = 5;
+        assert(Holds("l7=0", save) && !Holds("l7=1", save) && Holds("l7=2 l8=0 ! &", save));
         assert(Holds("b1 b3 |", save) && !Holds("b1 b3 &", save) && Holds("b1 b3 ! & e2=5 &", save));
         Quests::Condition condition;
         for (const char* bad : {"", "&", "b1 &", "b1 b2", "!", "x1", "e1", "b1=2", "e1=x", "b"})
@@ -213,11 +216,11 @@ namespace
         std::vector<std::string> notes;
         const size_t before = Data::Objects().size();
         Extras::Load(folder, notes);
-        assert(notes.size() == 4 && Regions::All().size() == 15);
+        assert(notes.size() == 8 && Regions::All().size() == 15);
         for (const std::string& note : notes)
         {
             std::printf("%s\n", note.c_str());
-            assert(note.find("END checked") != std::string::npos && note.find(" 0 lines not read") != std::string::npos);
+            assert(note.find("END checked") != std::string::npos && (note.find("not read") == std::string::npos || note.find(" 0 lines not read") != std::string::npos));
         }
         const std::vector<uint8_t> bytes = ReadAll(finished.c_str());
         SaveParser::Save save;

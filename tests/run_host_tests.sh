@@ -2,6 +2,7 @@
 # The tests that run on a PC. SANITIZE=1: with the address and undefined behaviour sanitizers.
 # DDS_FILE: a DDS made by tools/map_dds.cpp to read too (test_dds); one of romfs/map/ without it.
 # CARD_FOLDER: the files for the SD card made by tools/data from the game (never in the repository), to check too.
+# Needs the headers of glm.
 # SAVE_FOLDER: a real save (slot_00/ to slot_05/, never in the repository) to check too.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -30,6 +31,7 @@ build map_hd_grid MapHdGrid.cpp
 build icon_scale IconScale.cpp
 build image_override ImageOverride.cpp
 build picture_font PictureFont.cpp
+build rounded_outline
 objects="${OBJECT_FOLDER:-$out/objects}" # OBJECT_FOLDER: keeps them from one run to the next
 mkdir -p "$objects"
 newest="$(find source tests include -name '*.h' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)"
@@ -46,7 +48,8 @@ export -f compile
 } | xargs -P "$(nproc)" -L 1 bash -c 'compile "${@: -2:1}" "${@: -1}" "$0" "${@:1:$#-2}"' "$newest" "${flags[@]}"
 for i in "${!names[@]}"; do
     parts=(${sources[$i]})
-    "${CXX:-g++}" "${flags[@]}" "$objects/test_${names[$i]}.o" $(printf "$objects/%s.o " "${parts[@]%.cpp}") -o "$out/${names[$i]}" &
+    parts=("${parts[@]/#/$objects/}")
+    "${CXX:-g++}" "${flags[@]}" "$objects/test_${names[$i]}.o" "${parts[@]/%.cpp/.o}" -o "$out/${names[$i]}" &
     pids+=($!)
 done
 for pid in "${pids[@]}"; do wait "$pid"; done
@@ -70,4 +73,5 @@ python3 tools/hostview/partial_save.py tests/100.sav romfs/map_data.json "$out/s
 "$out/icon_scale"
 "$out/image_override"
 "$out/picture_font"
+"$out/rounded_outline"
 echo "Host tests passed."

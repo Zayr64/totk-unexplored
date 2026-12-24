@@ -9,6 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libglm-dev
       - run: bash tests/run_host_tests.sh
       - run: SANITIZE=1 bash tests/run_host_tests.sh
 

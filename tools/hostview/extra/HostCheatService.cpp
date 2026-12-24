@@ -1,9 +1,11 @@
 // Host fake of source/CheatService.c: a "running game" whose memory is made from a save file.
 //
 //   HOSTVIEW_LIVE_SAVE     progress.sav with the state the running game should have (unset: no game)
+//   HOSTVIEW_LIVE_THEN     another progress.sav: what the game has from the second time it is read on
 //   HOSTVIEW_LIVE_LINK     "x,height,z" of Link (unset: he does not exist yet)
-//   HOSTVIEW_LIVE_MAP      the name of the map he is on (MainField without it)
-//   HOSTVIEW_LIVE_BREAK    1: the memory is not laid out as expected
+//   HOSTVIEW_LIVE_MAP      the name of the map he is on (MainField without it; Dungeon000 to Dungeon151: a shrine)
+//   HOSTVIEW_LIVE_TITLE    1: at the title screen, no save open yet
+//   HOSTVIEW_LIVE_BREAK    1: the memory is not laid out as expected; 2: from the second time it is read on
 //   HOSTVIEW_LIVE_VERSION  1: another version of the game
 //   HOSTVIEW_LIVE_OTHER    1: another game
 #include "CheatService.h"
@@ -26,10 +28,17 @@ namespace
         return value && value[0] == '1';
     }
 
+    int s_Opened = 0;
+
     FakeTotk* Game()
     {
-        static FakeTotk* s_Game = nullptr;
+        static FakeTotk* s_Games[2] = {nullptr, nullptr};
+        const int time = s_Opened > 1 ? 1 : 0;
+        FakeTotk*& s_Game = s_Games[time];
         const char* path = getenv("HOSTVIEW_LIVE_SAVE");
+        const char* const then = getenv("HOSTVIEW_LIVE_THEN");
+        if (time == 1 && then)
+            path = then;
         if (s_Game || !path)
             return s_Game;
         std::ifstream file(path, std::ios::binary);
@@ -45,7 +54,10 @@ namespace
         const char* map = getenv("HOSTVIEW_LIVE_MAP");
         if (link && sscanf(link, "%f,%f,%f", &x, &height, &z) == 3)
             s_Game->SetLink(x, height, z, map ? map : "MainField");
-        if (EnvOn("HOSTVIEW_LIVE_BREAK"))
+        if (EnvOn("HOSTVIEW_LIVE_TITLE"))
+            s_Game->Put<uint32_t>(s_Game->Record(LiveGameData::UInt, SaveParser::PlaytimeHash) + 0x1C, 0);
+        const char* const broken = getenv("HOSTVIEW_LIVE_BREAK");
+        if (broken && (broken[0] == '1' || (broken[0] == '2' && time == 1)))
             s_Game->Put<uint64_t>(FakeTotk::Main + 0x4721B98, s_Game->manager + 0x60);
         return s_Game;
     }
@@ -54,7 +66,11 @@ namespace
 extern "C" bool cheatServiceExists(void) { return true; }
 extern "C" bool cheatServiceApplicationRunning(void) { return Game() != nullptr; }
 extern "C" uint64_t cheatServiceRunningTitle(void) { return EnvOn("HOSTVIEW_LIVE_OTHER") ? 0x01007EF00011E000ULL : 0x0100F2C0115B6000ULL; }
-extern "C" uint32_t cheatServiceOpen(void) { return 0; }
+extern "C" uint32_t cheatServiceOpen(void)
+{
+    ++s_Opened;
+    return 0;
+}
 extern "C" void cheatServiceClose(void) {}
 extern "C" uint32_t cheatServiceAttach(void) { return 0; }
 

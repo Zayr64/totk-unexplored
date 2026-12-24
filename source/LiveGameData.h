@@ -14,7 +14,8 @@
 // the unused ones zero. A record starts with the vtable of its type and holds the value and, next to it, a second copy.
 //
 // The addresses are those of 1.2.1. That of GameDataMgr and those of Link were measured by TotK Notes (stonelantern, MIT),
-// as was the meaning of the blocks; every offset here was then checked in the game's own code, in its getters.
+// as was the meaning of the blocks; every offset of the flags was then checked in the game's own code, in its getters. On a
+// console, all but the names of the shrines were seen to be right.
 namespace LiveGameData
 {
     // Whatever can read the game's memory: Atmosphere's cheat service on the console, a fake in the tests.
@@ -56,7 +57,6 @@ namespace LiveGameData
         // The records: their size and where the value is
         constexpr size_t BoolRecord = 0x18, BoolValue = 0x16;
         constexpr size_t NumberRecord = 0x28, EnumRecord = 0x38, NumberValue = 0x1C; // int, float and uint; enum
-        constexpr size_t Vector3Record = 0x40, Vector3Value = 0x24;
         // Of the lists: how many there are, then where they are
         constexpr size_t ListRecord = 0x40, ListCount = 0x20;     // bool (a bit each) and int
         constexpr size_t TextsRecord = 0x90, TextsCount = 0x70;   // texts of 64 bytes
@@ -65,26 +65,27 @@ namespace LiveGameData
 
         // A copy of Link's position: [main + LinkObject] + LinkPosition, x, height and z
         constexpr uint64_t LinkObject = 0x4724680, LinkPosition = 0x58;
-        // The name of the map he is on: [main + MapObject] + MapName, empty in a shrine
-        constexpr uint64_t MapObject = 0x46C0630, MapName = 0x364;
+        // The name of the map he is on: [main + object] + offset, empty in a shrine. Then the shrines': three copies of the
+        // name of the last one he went into.
+        struct Text
+        {
+            uint64_t object, offset;
+        };
+        constexpr Text MapName = {0x46C0630, 0x364};
+        constexpr Text ShrineNames[] = {{0x469A820, 0x14C}, {0x46CACA8, 0x35C}, {0x4725490, 0x36C}};
         constexpr size_t MapNameSize = 32;
     }
-
-    constexpr uint32_t CurrentPositionHash = 813530519; // PlayerStatus.CurrentPos, never saved
 
     struct Report
     {
         bool ok = false;
-        std::string error;       // one short sentence
-        std::string details;     // several lines for the log
+        std::string error;           // one short sentence
+        std::string details;         // several lines for the log, when it could not be read
         int records[KindCount] = {}; // read whole, of the types with a value each
-        int differing = 0;       // records whose two copies are not the same (expected of the flags that are never saved)
-        bool hasLink = false;    // where Link is right now
-        float link[3] = {0.0f, 0.0f, 0.0f};
-        std::string mapName;
+        int ids = 0;
     };
 
     // Reads what a progress.sav would have. False, with report.error, when anything is not as expected: `save` is then as
-    // it was. report.details tells of every part, also of those after the one that failed.
+    // it was, and report.details tells of every part, also of those after the one that failed.
     bool Read(Memory& memory, uint64_t mainBase, SaveParser::Save& save, Report& report);
 }

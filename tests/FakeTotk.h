@@ -122,14 +122,33 @@ public:
         Write(link + 0x58, position, sizeof(position));
         Write(Record(10, CurrentPosition) + 0x24, position, sizeof(position));
         Put<uint64_t>(Main + 0x46C0630, place);
-        char name[32] = {};
-        std::strncpy(name, map, sizeof(name) - 1);
-        Write(place + 0x364, name, sizeof(name));
+        // In a shrine the name of the map is empty, and its own is in three other places
+        const bool shrine = std::strncmp(map, "Dungeon", 7) == 0;
+        if (!shrine)
+            Name(place + 0x364, map);
+        for (const auto& copy : ShrineNames)
+        {
+            const uint64_t object = Take(0x400);
+            Put<uint64_t>(Main + copy.first, object);
+            Name(object + copy.second, shrine ? map : "Dungeon031"); // out of it, that of the last one he was in
+        }
     }
+
+    // One of the three copies of the shrine's name
+    void SetShrineName(int copy, const char* name) { Name(Peek<uint64_t>(Main + ShrineNames[copy].first) + ShrineNames[copy].second, name); }
 
     uint64_t manager = Heap, firstId = 0;
 
 private:
+    const std::pair<uint64_t, uint64_t> ShrineNames[3] = {{0x469A820, 0x14C}, {0x46CACA8, 0x35C}, {0x4725490, 0x36C}};
+
+    void Name(uint64_t at, const char* text)
+    {
+        char name[32] = {};
+        std::strncpy(name, text, sizeof(name) - 1);
+        Write(at, name, sizeof(name));
+    }
+
     uint64_t Take(size_t size)
     {
         const uint64_t at = m_Next;

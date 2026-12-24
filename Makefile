@@ -40,7 +40,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 
 APP_TITLE	:=	TotK Companion
 APP_AUTHOR	:=	Zayr64
-APP_VERSION	:=	0.4.2
+APP_VERSION	:=	0.5.0
 
 TARGET		:=	totk-companion
 BUILD		:=	build

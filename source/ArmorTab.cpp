@@ -10,6 +10,7 @@
 #include "Chests.h"
 #include "ItemIcons.h"
 #include "Localization.h"
+#include "Map.h"
 #include "SavefileIO.h"
 #include "SwitchStyle.h"
 #include "TypeInfo.h"
@@ -397,6 +398,8 @@ void ArmorTab::Render()
         hints.push_back({"ZL ZR", Say(Label::HintGroup), 3});
     if (!rows.empty() && OnMap(rows[s_List.cursor]))
         hints.push_back({"A", Say(Label::HintShowOnMap), 3});
+    if (Map::CanSync())
+        hints.push_back({"-", Say(Label::HintSync), 1});
     hints.push_back({"+", Say(Label::HintExit), 2});
     Canvas::Footer(hints);
 }

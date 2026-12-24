@@ -122,35 +122,20 @@ namespace
             std::vector<uint32_t> hashes;
             if (!ReadNames(block, hashes))
                 return false;
-            const size_t valueSize = kind == LiveGameData::Bool ? 1 : 4;
             uint64_t vtable = 0;
-            int differing = 0;
             const bool whole = ReadRecords(block.records, block.count, recordSize, [&](uint32_t index, const uint8_t* record) {
                 const uint64_t first = Get<uint64_t>(record);
                 if (index == 0)
                     vtable = first;
                 if (first != vtable || !InMain(first))
                     return Fail(std::string("a record of ") + block.name + " is not one");
-                const uint32_t value = valueSize == 1 ? record[valueAt] & 1u : Get<uint32_t>(record + valueAt);
-                const uint32_t copy = valueSize == 1 ? record[valueAt + 1] & 1u : Get<uint32_t>(record + valueAt + 4);
-                differing += value != copy;
-                visit(hashes[index], value);
+                visit(hashes[index], kind == LiveGameData::Bool ? record[valueAt] & 1u : Get<uint32_t>(record + valueAt));
                 return true;
             });
             if (!whole)
                 return Fail(std::string("the flags of type ") + block.name + " could not be read");
             m_Report.records[kind] = static_cast<int>(block.count);
-            m_Report.differing += differing;
-            Append(m_Report.details, "read %u of %s, %d with two different copies\n", block.count, block.name, differing);
-            return true;
-        }
-
-        bool ReadVector3(uint32_t hash, float out[3])
-        {
-            uint8_t record[Layout::Vector3Record];
-            if (!FindRecord(LiveGameData::Vector3, hash, record, sizeof(record)))
-                return false;
-            std::memcpy(out, record + Layout::Vector3Value, 12);
+            Append(m_Report.details, "read %u of %s\n", block.count, block.name);
             return true;
         }
 
@@ -221,17 +206,44 @@ namespace
                     ids.insert(id);
                 return true;
             });
+            m_Report.ids = static_cast<int>(count);
             return whole || Fail("the list of ids could not be read");
         }
 
-        // What [main + object] + offset has; false while the game has no such object
-        bool ReadOf(uint64_t object, uint64_t offset, void* out, size_t size)
+        // Where Link is right now; false while the game has no such object
+        bool ReadLink(float position[3])
         {
             uint64_t at = 0;
-            return m_Memory.Read(m_Main + object, &at, sizeof(at)) && at != 0 && m_Memory.Read(at + offset, out, size);
+            return m_Memory.Read(m_Main + Layout::LinkObject, &at, sizeof(at)) && at != 0 &&
+                   m_Memory.Read(at + Layout::LinkPosition, position, 12) && SaveParser::IsPlausiblePosition(position);
+        }
+
+        // The map he is on, as a save names it; empty when the game does not say
+        std::string ReadMapName()
+        {
+            std::string name;
+            if (!ReadName(Layout::MapName, name) || !name.empty())
+                return name;
+            // In a shrine: the name two of the three have
+            std::string names[3];
+            for (int i = 0; i < 3; ++i)
+                ReadName(Layout::ShrineNames[i], names[i]);
+            const std::string& shrine = names[0] == names[1] || names[0] == names[2] ? names[0] : names[1] == names[2] ? names[1] : name;
+            return shrine.compare(0, 7, "Dungeon") == 0 ? shrine : name;
         }
 
     private:
+        bool ReadName(const Layout::Text& text, std::string& name)
+        {
+            uint64_t at = 0;
+            char characters[Layout::MapNameSize + 1] = {};
+            if (!m_Memory.Read(m_Main + text.object, &at, sizeof(at)) || at == 0 ||
+                !m_Memory.Read(at + text.offset, characters, Layout::MapNameSize))
+                return false;
+            name = characters;
+            return true;
+        }
+
         void DumpBytes(const std::string& name, const uint8_t* bytes, size_t size)
         {
             m_Report.details += name + ":";
@@ -332,7 +344,6 @@ bool LiveGameData::Read(Memory& memory, uint64_t mainBase, SaveParser::Save& sav
     Reader reader(memory, mainBase, report);
     if (!reader.ReadManager())
         return false;
-    reader.DescribeBlocks();
 
     SaveParser::Save read;
     read.flags.reserve(32768);
@@ -363,20 +374,12 @@ bool LiveGameData::Read(Memory& memory, uint64_t mainBase, SaveParser::Save& sav
     for (const uint32_t list : SaveParser::Lists)
         whole = reader.ReadBits(list, read.lists[list]) && whole;
 
-    // Where Link is: the flag the game keeps of it, and a copy next to him
-    float flag[3] = {0.0f, 0.0f, 0.0f};
-    if (reader.ReadVector3(CurrentPositionHash, flag))
-        Append(report.details, "position flag: %.1f, %.1f, height %.1f\n", flag[0], flag[2], flag[1]);
-    char name[Layout::MapNameSize + 1] = {};
-    if (reader.ReadOf(Layout::MapObject, Layout::MapName, name, Layout::MapNameSize))
-        report.mapName = name;
-    report.hasLink = reader.ReadOf(Layout::LinkObject, Layout::LinkPosition, report.link, sizeof(report.link)) &&
-                     SaveParser::IsPlausiblePosition(report.link);
-    read.hasPosition = report.hasLink;
-    std::copy(report.link, report.link + 3, read.position);
+    read.map = reader.ReadMapName();
+    read.hasPosition = !read.map.empty() && reader.ReadLink(read.position);
 
     if (!whole)
     {
+        reader.DescribeBlocks();
         reader.Dump();
         return false;
     }

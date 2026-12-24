@@ -1,5 +1,6 @@
 #include "Ui.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <sstream>
@@ -371,8 +372,8 @@ void Ui::DrawToast()
     const float width = TextWidth(s_Toast, Scale) + 58.0f;
     const float bottom = Bottom() + FooterHeight + 14.0f;
     const float centerY = bottom + Height * 0.5f;
-    // Centred on the part of the screen the panel does not cover (the shift is in screen pixels).
-    const float centerX = Map::m_ViewShift / Zoom;
+    // Centred on the part of the screen the panel does not cover (the shift is in screen pixels); a long one, over it too
+    const float centerX = std::max(0.0f, std::min(Map::m_ViewShift / Zoom, Right() - 16.0f - width * 0.5f));
 
     Shapes().AddRoundedRect(centerX - width * 0.5f, bottom, centerX + width * 0.5f, bottom + Height, Height * 0.5f,
                             glm::vec4(0.02f, 0.03f, 0.04f, 0.92f));

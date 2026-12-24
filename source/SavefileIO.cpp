@@ -5,12 +5,15 @@
 #include <ctime>
 #include <dirent.h>
 #include <map>
+#include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include "Accounts.h"
 #include "App.h"
 #include "Data.h"
+#include "GameMemory.h"
+#include "LiveGameData.h"
 #include "Log.h"
 #include "ObjectState.h"
 
@@ -160,6 +163,33 @@ namespace
         bool m_NewerUnread = false;
     };
 
+    // Shows this save: what it says of each object, and where Link is. `from` is for the log.
+    void Show(const SaveParser::Save& save, SavefileIO::SaveState& candidate, const std::string& from)
+    {
+        const std::vector<Data::Object>& objects = Data::Objects();
+        candidate.found.resize(objects.size());
+        int found = 0, total = 0;
+        for (size_t i = 0; i < objects.size(); ++i)
+        {
+            candidate.found[i] = ObjectState::IsFound(objects[i], save);
+            if (objects[i].type == Data::ObjectType::ActiveQuest)
+                continue; // nothing to find
+            found += candidate.found[i];
+            ++total;
+        }
+        candidate.save = std::make_shared<SaveParser::Save>(save);
+        candidate.loadedSavefile = true;
+        Data::Point link;
+        candidate.hasPlayerPosition = ObjectState::LinkPlace(objects, save, link, candidate.playerLayer);
+        candidate.playerX = link.x;
+        candidate.playerZ = link.z;
+        Log("Found in the " + from + ": " + std::to_string(found) + " of " + std::to_string(total));
+        char position[96] = "none";
+        if (save.hasPosition)
+            snprintf(position, sizeof(position), "%.0f, %.0f, height %.0f, map \"%s\"", save.position[0], save.position[2], save.position[1], save.map.c_str());
+        Log("Link in the " + from + ":", position);
+    }
+
     // Reads the most recent of these saves into `candidate`.
     bool LoadMostRecent(Slots& slots, SavefileIO::SaveState& candidate)
     {
@@ -168,18 +198,6 @@ namespace
         const SaveParser::Save* save = slot >= 0 ? slots.Read(slot) : nullptr;
         if (save == nullptr)
             return false;
-        const std::vector<Data::Object>& objects = Data::Objects();
-        candidate.found.resize(objects.size());
-        int found = 0, total = 0;
-        for (size_t i = 0; i < objects.size(); ++i)
-        {
-            candidate.found[i] = ObjectState::IsFound(objects[i], *save);
-            if (objects[i].type == Data::ObjectType::ActiveQuest)
-                continue; // nothing to find
-            found += candidate.found[i];
-            ++total;
-        }
-        candidate.save = std::make_shared<SaveParser::Save>(*save);
         auto path = std::make_shared<HeroPath::Path>();
         const std::vector<uint8_t> footprint = ReadFile(slots.Folder(slot) + "/footprint.sav");
         std::string error = "not there";
@@ -188,19 +206,59 @@ namespace
         else
             Log("Hero's Path: footprint.sav: " + error);
         candidate.path = path;
-        candidate.loadedSavefile = true;
         candidate.loadedSlot = slot;
         candidate.saveTime = saveTime;
         candidate.newerUnread = slots.NewerUnread();
-        candidate.hasPlayerPosition = save->hasPosition;
-        candidate.playerX = save->position[0];
-        candidate.playerHeight = save->position[1];
-        candidate.playerZ = save->position[2];
-        Log("Found in the save: " + std::to_string(found) + " of " + std::to_string(total));
-        char position[64] = "none";
-        if (save->hasPosition)
-            snprintf(position, sizeof(position), "%.0f, %.0f, height %.0f", save->position[0], save->position[2], save->position[1]);
-        Log("Link in the save:", position);
+        Show(*save, candidate, "save");
+        return true;
+    }
+
+    // Reads the running game into `candidate`, over what its copy says. False, and why in candidate.liveMessage, when it
+    // cannot be read.
+    bool LoadLive(SavefileIO::SaveState& candidate)
+    {
+        std::string& why = candidate.liveMessage;
+        if (GameMemory::Open(why) != GameMemory::Status::Ready)
+        {
+            Log("LIVE: " + why);
+            return false;
+        }
+        SaveParser::Save save;
+        LiveGameData::Report report;
+        const bool read = LiveGameData::Read(GameMemory::Reader(), GameMemory::MainBase(), save, report);
+        GameMemory::Close();
+        int without = 0;
+        if (!read)
+        {
+            why = report.error;
+            std::istringstream details(report.details);
+            for (std::string line; std::getline(details, line);)
+                Log("LIVE: " + line);
+        }
+        else if (!ObjectState::IsWhole(Data::Objects(), save, without))
+            why = "flags of shrines, lightroots or Koroks are missing";
+        else
+            why.clear();
+        if (!why.empty())
+        {
+            Log("LIVE: not used: " + why);
+            return false;
+        }
+        Log("LIVE: read " + std::to_string(save.flags.size()) + " flags and " + std::to_string(report.ids) + " ids, seconds played " +
+            std::to_string(save.playtime));
+        if (without > 0)
+            Log("LIVE: objects the game says nothing of:", without);
+        if (!save.hasPosition && candidate.loadedSlot >= 0)
+        {
+            // The game does not tell where Link is: where he was when it saved
+            Log("LIVE: no place of Link, map \"" + save.map + "\"");
+            save.hasPosition = candidate.save->hasPosition;
+            std::copy(std::begin(candidate.save->position), std::end(candidate.save->position), save.position);
+            save.map = candidate.save->map;
+        }
+        Show(save, candidate, "game");
+        candidate.newerUnread = false;
+        candidate.saveTime = 0;
         return true;
     }
 
@@ -316,7 +374,8 @@ SavefileIO::LoadResult SavefileIO::LoadGamesave(bool chooseProfile)
         const bool loaded = LoadMostRecent(slots, candidate);
         if (loaded)
         {
-            candidate.gameIsRunning = false;
+            candidate.gameIsRunning = candidate.live = false;
+            candidate.liveMessage.clear();
             CurrentState = candidate;
             KeepCopy(slots, candidate);
         }
@@ -325,22 +384,30 @@ SavefileIO::LoadResult SavefileIO::LoadGamesave(bool chooseProfile)
     }
     if (status == MountStatus::SaveInaccessible)
     {
+        // The copy first: also with the game's memory, the Hero's Path is that of the last save the app saw
         const std::string copies = CopiesFolder(candidate);
         Slots slots(copies);
-        if (!DirectoryExists(copies) || !LoadMostRecent(slots, candidate))
+        const bool hasCopy = DirectoryExists(copies) && LoadMostRecent(slots, candidate);
+        if (!hasCopy)
+        {
+            candidate.loadedSlot = -1;
+            candidate.path = std::make_shared<HeroPath::Path>();
+        }
+        else if (candidate.saveTime == 0) // a copy without its date: when it was made
+            candidate.saveTime = FileTime(slots.Folder(candidate.loadedSlot) + "/progress.sav");
+        candidate.gameIsRunning = true;
+        candidate.live = LoadLive(candidate);
+        if (!candidate.live && !hasCopy)
         {
             Log("There is no copy of the save to show");
             // Trying again looks for the save of this profile
             CurrentState.accountUid1 = candidate.accountUid1;
             CurrentState.accountUid2 = candidate.accountUid2;
+            CurrentState.liveMessage = candidate.liveMessage;
             return LoadResult::GameRunning;
         }
-        // A copy without its date: when it was made
-        if (candidate.saveTime == 0)
-            candidate.saveTime = FileTime(slots.Folder(candidate.loadedSlot) + "/progress.sav");
-        candidate.gameIsRunning = true;
         CurrentState = candidate;
-        Log("Showing the copy of the save");
+        Log(candidate.live ? "Showing the running game" : "Showing the copy of the save");
         return LoadResult::Loaded;
     }
     if (status == MountStatus::NoSave)

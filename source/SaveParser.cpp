@@ -164,6 +164,9 @@ bool SaveParser::Parse(const uint8_t* data, size_t size, Save& save, std::string
         }
         read.hasPosition = IsPlausiblePosition(read.position);
     }
+    const size_t map = read.Value(MapNameHash);
+    if (map >= TableStart && map + 16 <= size)
+        read.map.assign(reinterpret_cast<const char*>(data + map), strnlen(reinterpret_cast<const char*>(data + map), 16));
     read.rupees = static_cast<int>(std::min(read.Value(RupeesHash), 999999u));
     ReadPouch(data, size, read);
     for (const uint32_t flags : Lists)

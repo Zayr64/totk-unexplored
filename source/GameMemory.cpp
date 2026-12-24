@@ -6,6 +6,7 @@
 #include <switch.h>
 
 #include "CheatService.h"
+#include "Log.h"
 
 namespace
 {
@@ -76,13 +77,14 @@ GameMemory::Status GameMemory::Open(std::string& message)
     }
     if (std::memcmp(metadata.main_nso_build_id, LiveGameData::Layout::BuildId, sizeof(LiveGameData::Layout::BuildId)) != 0)
     {
-        char text[80];
-        std::snprintf(text, sizeof(text), "only version 1.2.1 of the game can be read (this is build %02X%02X%02X%02X%02X%02X%02X%02X)",
+        char build[17];
+        std::snprintf(build, sizeof(build), "%02X%02X%02X%02X%02X%02X%02X%02X",
                       metadata.main_nso_build_id[0], metadata.main_nso_build_id[1], metadata.main_nso_build_id[2],
                       metadata.main_nso_build_id[3], metadata.main_nso_build_id[4], metadata.main_nso_build_id[5],
                       metadata.main_nso_build_id[6], metadata.main_nso_build_id[7]);
         cheatServiceClose();
-        message = text;
+        Log("LIVE: the game is build " + std::string(build));
+        message = "only version 1.2.1 can be read";
         return Status::OtherVersion;
     }
 

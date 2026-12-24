@@ -14,7 +14,7 @@ namespace
         "The profiles could not be read", // ProfileErrorTitle
         "The console did not answer.", // ProfileErrorText
         "The game is open", // GameRunningTitle
-        "Open this app once with the game closed.\nIt keeps a copy of the save to show while you play.", // GameRunningText
+        "The progress could not be read from it.\nTry again with a save loaded in the game,\nor open this app with the game closed.", // GameRunningText
         "Reading the save...", // ReadingSave
         "Marked as found by you", // MarkedByYou
         "of", // Of
@@ -215,6 +215,11 @@ namespace
         "Nothing missing in this layer, in the categories shown", // ToastNothingMissing
         "missing", // RegionMissing
         "A newer save could not be read", // ToastNewerUnread
+        "Could not read the game", // ToastNotLive
+        "Synced with the game", // ToastSynced
+        "Synced with the game: nothing new", // ToastNoChange
+        "new", // NewSince
+        "Sync", // HintSync
     };
 
     static_assert(sizeof(english) / sizeof(english[0]) == static_cast<size_t>(Localization::Text::Count), "English strings are incomplete");

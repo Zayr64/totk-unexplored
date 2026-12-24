@@ -13,6 +13,7 @@
 #include "Dishes.h"
 #include "ItemIcons.h"
 #include "Localization.h"
+#include "Map.h"
 #include "Materials.h"
 #include "Origins.h"
 #include "SavefileIO.h"
@@ -588,6 +589,8 @@ void DishesTab::Render()
     else if (goal.kind == Kind::New && !s_New.empty())
         hints.push_back({"A", Say(Label::HintSeeList), 3});
     hints.push_back({"Y", Say(s_Whole ? Label::HintWholePouch : Label::HintFreeOnly), 2});
+    if (Map::CanSync())
+        hints.push_back({"-", Say(Label::HintSync), 1});
     hints.push_back({"+", Say(Label::HintExit), 2});
     Canvas::Footer(hints);
 }

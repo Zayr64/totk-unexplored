@@ -100,7 +100,7 @@ namespace
 
     Data::Layer PlayerLayer()
     {
-        return Data::LayerForHeight(SavefileIO::CurrentState.playerHeight);
+        return SavefileIO::CurrentState.playerLayer;
     }
 
     // The legend or a card covers the left of the screen.
@@ -148,10 +148,16 @@ namespace
         return context;
     }
 
-    // A save read with the game closed is the truth. Its copy may be old: only then the marks made by hand count.
+    // The running game and a save read with it closed are the truth. The copy of a save may be old: only then the marks made
+    // by hand count.
+    bool ShowsCopy()
+    {
+        return SavefileIO::CurrentState.gameIsRunning && !SavefileIO::CurrentState.live;
+    }
+
     bool CanMarkByHand()
     {
-        return SavefileIO::CurrentState.gameIsRunning && ManualProgress::CanPersist();
+        return ShowsCopy() && ManualProgress::CanPersist();
     }
 
     // Not a quest, which has more than one state
@@ -476,6 +482,8 @@ namespace
             if (Map::m_HasSections)
                 add("L R", Label::HintSection);
         }
+        if (Map::CanSync() && !PlaceCard::IsOpen() && !PlaceLayer::IsOpen())
+            add("-", Label::HintSync);
         add("LS", Label::HintResetZoom, 0);
         add("+", Label::HintExit);
     }
@@ -629,7 +637,9 @@ void Map::ReadSave(bool chooseProfile)
     case LoadResult::Loaded:
         m_Notice->Close();
         UpdateMapObjects(true);
-        if (SavefileIO::CurrentState.newerUnread)
+        if (ShowsCopy())
+            Ui::Toast(Localization::Get(Label::ToastNotLive) + ": " + SavefileIO::CurrentState.liveMessage, true);
+        else if (SavefileIO::CurrentState.newerUnread)
             Ui::Toast(Localization::Get(Label::ToastNewerUnread), true);
         break;
     case LoadResult::NoSave: m_Notice->Open(Dialog::Reason::NoSave); break;
@@ -638,6 +648,41 @@ void Map::ReadSave(bool chooseProfile)
     case LoadResult::ProfileError: m_Notice->Open(Dialog::Reason::ProfileError); break;
     case LoadResult::GameRunning: m_Notice->Open(Dialog::Reason::GameRunning); break;
     }
+}
+
+bool Map::CanSync()
+{
+    return SavefileIO::CurrentState.loadedSavefile && SavefileIO::CurrentState.gameIsRunning && !NoticeOpen();
+}
+
+void Map::Sync()
+{
+    if (!CanSync())
+        return;
+    // Places another section asked for are those of the progress before
+    if (PlaceCard::IsOpen() || PlaceLayer::IsOpen())
+        EndTrip();
+    s_Trip.back = false;
+
+    const std::vector<bool> before = SavefileIO::CurrentState.found;
+    const bool loaded = SavefileIO::LoadGamesave(false) == SavefileIO::LoadResult::Loaded;
+    if (loaded)
+        UpdateMapObjects(false);
+    // The marker of a quest that went on is not there any more
+    const int open = m_ObjectInfo->IsOpen() ? m_ObjectInfo->Object() : -1;
+    if (open >= 0 && m_Found[open] && Data::Objects()[open].type == Data::ObjectType::ActiveQuest)
+        m_ObjectInfo->Close();
+
+    if (!loaded || ShowsCopy())
+    {
+        Ui::Toast(Localization::Get(Label::ToastNotLive) + ": " + SavefileIO::CurrentState.liveMessage, true);
+        return;
+    }
+    int added = 0;
+    for (size_t i = 0; i < before.size(); ++i)
+        added += Data::Objects()[i].type != Data::ObjectType::ActiveQuest && SavefileIO::CurrentState.found[i] && !before[i];
+    Ui::Toast(added > 0 ? Localization::Get(Label::ToastSynced) + ": " + std::to_string(added) + " " + Localization::Get(Label::NewSince)
+                        : Localization::Get(Label::ToastNoChange));
 }
 
 void Map::UpdateMapObjects(bool recenter)
@@ -650,9 +695,9 @@ void Map::UpdateMapObjects(bool recenter)
         m_Found[i] = SavefileIO::CurrentState.found[i];
         s_Looks[i] = ObjectState::LookOf(objects[i], *SavefileIO::CurrentState.save);
         s_Pending[i] = ObjectState::IsPending(objects[i], *SavefileIO::CurrentState.save);
-        if (SavefileIO::CurrentState.gameIsRunning)
+        if (ShowsCopy())
             m_Found[i] = m_Found[i] || ManualProgress::IsMarkedFound(context, objects[i].type, objects[i].Key());
-        else if (m_Found[i]) // the save has it now: the mark made by hand is no longer needed
+        else if (m_Found[i] && !SavefileIO::CurrentState.live) // the save has it now: the mark made by hand is no longer needed
             marksChanged = ManualProgress::ConfirmFromSave(context, objects[i].type, objects[i].Key()) || marksChanged;
     }
     if (marksChanged)
@@ -708,6 +753,9 @@ void Map::Update()
             m_CameraPosition = HasPlayerPosition() ? PlayerMapPosition() : glm::vec2(0.0f);
             s_HasTarget = false;
         }
+
+        if ((pressed & HidNpadButton_Minus) && !PlaceCard::IsOpen() && !places)
+            Sync();
 
         // The next layer down, and from the last one the first again
         if (loaded && !PlaceCard::IsOpen() && (pressed & HidNpadButton_ZL))
@@ -1038,7 +1086,8 @@ std::string Map::SourceText(glm::vec3& dotColor, bool& hasDot, bool brief)
     hasDot = false;
     if (!SavefileIO::CurrentState.loadedSavefile)
         return std::string();
-    return SwitchStyle::SourceText(SavefileIO::CurrentState.gameIsRunning ? SwitchStyle::Source::Copy : SwitchStyle::Source::Save,
+    return SwitchStyle::SourceText(SavefileIO::CurrentState.live ? SwitchStyle::Source::Live : ShowsCopy() ? SwitchStyle::Source::Copy
+                                                                                                           : SwitchStyle::Source::Save,
                                    SavefileIO::CurrentState.saveTime, brief, dotColor, hasDot);
 }
 

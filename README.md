@@ -28,9 +28,10 @@ Companion, a fork of [lud99/botw-unexplored](https://github.com/lud99/botw-unexp
 - The region of the Skyview Tower under the aim, and how many of the things shown are missing in it. *
 - What is under the aim when icons lie over each other, by name.
 - The way of the Koroks that have one: from the friend to carry, or the start of a race, to its end; and the flower trails.
-- Where Link was at the last save. The map opens there, in his layer.
+- Where Link is, or was at the last save. The map opens there, in his layer; in a shrine, at the shrine.
 - The most recent of the six save slots, by the date the game wrote in each one.
-- With the game open its save cannot be read: the app shows the copy it kept the last time it ran with the game closed, and
+- With the game open (version 1.2.1) it reads the progress from the game's memory, as it is at that moment, and never writes
+  to it. When it cannot, it says why and shows the copy of the save it kept the last time it ran with the game closed, and
   lets you mark what you found since.
 
 \* From files on the SD card, made from your own copy of the game by `tools/data/`: they are not in this repository.
@@ -47,7 +48,8 @@ The bar at the bottom shows what each button does in the current screen.
 | L, R | Map, Dishes, Reserve, Armor or EXP |
 | ZL | Next layer (or touch one at the right of the screen) |
 | ZR | Hero's Path on and off |
-| Y | Go to Link; on a card, mark as found (with the game open) |
+| Y | Go to Link; on a card, mark as found (when the copy of the save shows) |
+| - | Read the game again (with it open) |
 | X | Legend |
 | B | Back |
 | Left stick click | Reset the zoom, on Link |

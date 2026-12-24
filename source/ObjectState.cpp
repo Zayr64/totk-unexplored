@@ -54,6 +54,29 @@ int ObjectState::LookOf(const Data::Object& object, const SaveParser::Save& save
     return 0;
 }
 
+bool ObjectState::LinkPlace(const std::vector<Data::Object>& objects, const SaveParser::Save& save, Data::Point& place, Data::Layer& layer)
+{
+    if (!save.hasPosition)
+        return false;
+    if (save.map.empty() || save.map == "MainField" || save.map == "MinusField") // the Depths are in either
+    {
+        place.x = save.position[0];
+        place.height = save.position[1];
+        place.z = save.position[2];
+        layer = Data::LayerForHeight(place.height);
+        return true;
+    }
+    const uint32_t flag = SaveParser::Hash("DungeonState." + save.map);
+    for (const Data::Object& object : objects)
+        if (object.type == Data::ObjectType::Shrine && object.flag == flag)
+        {
+            place = object.position;
+            layer = object.layer;
+            return true;
+        }
+    return false;
+}
+
 bool ObjectState::HasFlags(const Data::Object& object, const SaveParser::Save& save)
 {
     return object.guid != 0 ||

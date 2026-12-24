@@ -58,6 +58,39 @@ int main(int argc, char** argv)
 
     // The states in between are not done
     SaveParser::Save save;
+    // Where Link is: a place of the world, or that of the shrine he is in
+    {
+        Data::Point place;
+        Data::Layer layer = Data::Layer::Surface;
+        assert(ObjectState::LinkPlace(objects, done, place, layer) && layer == Data::Layer::Sky && place.x == done.position[0] &&
+               place.height == done.position[1] && place.z == done.position[2]);
+        SaveParser::Save at;
+        assert(!ObjectState::LinkPlace(objects, at, place, layer));
+        at.hasPosition = true;
+        at.position[1] = -400.0f;
+        for (const char* const map : {"", "MainField", "MinusField"})
+        {
+            at.map = map;
+            assert(ObjectState::LinkPlace(objects, at, place, layer) && layer == Data::Layer::Depths && place.height == -400.0f);
+        }
+        int shrines = 0, low = 0; // three on islands of the sky under its usual height
+        for (int i = 0; i < 200; ++i)
+        {
+            char name[24];
+            std::snprintf(name, sizeof(name), "Dungeon%03d", i);
+            at.map = name;
+            place.height = -1.0f;
+            if (ObjectState::LinkPlace(objects, at, place, layer))
+            {
+                ++shrines;
+                low += layer != Data::LayerForHeight(place.height);
+                assert(place.height != -1.0f && layer != Data::Layer::Depths);
+            }
+        }
+        assert(shrines == total[static_cast<int>(ObjectType::Shrine)] && shrines == 152 && low == 3);
+        at.map = "SomewhereElse";
+        assert(!ObjectState::LinkPlace(objects, at, place, layer));
+    }
     Data::Object shrine;
     shrine.type = ObjectType::Shrine;
     shrine.flag = 7;

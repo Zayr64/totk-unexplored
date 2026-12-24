@@ -20,6 +20,8 @@ namespace SaveParser
     constexpr uint32_t PlaytimeHash = 0xe573f564; // seconds
     constexpr uint32_t SavePositionHash = 0xc884818d; // PlayerStatus.SavePos: x, height and z
 
+    constexpr uint32_t MapNameHash = 0x1d6189da;      // the map that is on: "MainField", or "Dungeon001" for a shrine
+
     constexpr uint32_t RupeesHash = 0xa77921d7; // PlayerStatus.CurrentRupee
     // The pouch: the codes of what is in it (texts of 64 bytes) and how many of each
     constexpr uint32_t MaterialNamesHash = 0xd96ebf12;  // Pouch.Material.Content.Name
@@ -42,7 +44,8 @@ namespace SaveParser
         std::unordered_set<uint64_t> ids; // of the things done that have no flag of their own
         uint32_t playtime = 0;
         bool hasPosition = false;
-        float position[3] = {0.0f, 0.0f, 0.0f};
+        float position[3] = {0.0f, 0.0f, 0.0f}; // on the map of this name: a shrine has its own
+        std::string map;
         int rupees = 0;
         std::map<std::string, int> materials;
         std::unordered_map<uint32_t, uint32_t> lists; // the flags of each of Lists, a bit each

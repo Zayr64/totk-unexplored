@@ -19,6 +19,10 @@ namespace ObjectState
     // Which of the icons of its type it has now (Data::IconOf): the group of a chest, whether a quest can be taken.
     int LookOf(const Data::Object& object, const SaveParser::Save& save);
 
+    // Where Link is on the map. A shrine is a map of its own: there, the place of the shrine. False when the save does not
+    // tell, or he is on another map.
+    bool LinkPlace(const std::vector<Data::Object>& objects, const SaveParser::Save& save, Data::Point& place, Data::Layer& layer);
+
     // Whether the save has the flags of an object. A save of an older version of the game may not have those that came
     // later.
     bool HasFlags(const Data::Object& object, const SaveParser::Save& save);

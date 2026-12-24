@@ -58,6 +58,7 @@ int main(int argc, char** argv)
     std::string error;
     assert(Parse(whole.data(), whole.size(), save, error));
     assert(save.playtime == 316220 && save.ids.size() == 1343 && save.flags.size() > 30000);
+    assert(save.map == "MainField");
     assert(save.hasPosition && save.position[0] > 1074.0f && save.position[0] < 1075.0f && save.position[1] > 891.0f);
     assert(save.Value(0x12345678) == 0);
 

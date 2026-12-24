@@ -8,7 +8,6 @@
 #include <iterator>
 
 #include "FakeTotk.h"
-#include "LiveCompare.h"
 #include "SaveParser.h"
 
 namespace
@@ -67,14 +66,13 @@ int main(int argumentCount, char** arguments)
     assert(shared + 1 == live.flags.size());
     assert(static_cast<size_t>(report.records[LiveGameData::Bool] + report.records[LiveGameData::Int] + report.records[LiveGameData::Float] +
                                report.records[LiveGameData::Enum] + report.records[LiveGameData::UInt]) == live.flags.size());
-    assert(report.differing == 1);
     assert(live.ids == file.ids && (only || !live.ids.empty()));
     assert(live.materials == file.materials && (only || !live.materials.empty()));
     assert(live.armor == file.armor && (only || !live.armor.empty()));
     assert(live.lists == file.lists && live.lists.size() == 2);
     assert(live.rupees == file.rupees && live.playtime == file.playtime);
     assert(live.hasPosition && live.position[0] == 1200.0f && live.position[1] == 250.0f && live.position[2] == -900.0f);
-    assert(report.hasLink && report.mapName == "MainField");
+    assert(live.map == "MainField" && report.ids == static_cast<int>(live.ids.size()) + 5000);
     std::printf("%zu flags, %zu ids, %zu materials, %zu pieces of armor\n", live.flags.size(), live.ids.size(), live.materials.size(), live.armor.size());
     if (only)
         return 0;
@@ -89,12 +87,32 @@ int main(int argumentCount, char** arguments)
         later.Put<int32_t>(list, later.Peek<int32_t>(list) + 5);
         SaveParser::Save now;
         assert(LiveGameData::Read(later, FakeTotk::Main, now, report));
-        assert(now.rupees == 4321 && report.differing == 2);
-        const std::string text = LiveCompare::Describe(file, now);
-        assert(text.find("1 different") != std::string::npos && text.find("  a77921d7: ") != std::string::npos);
-        assert(text.find(std::to_string(file.rupees) + " in the file, 4321 now") != std::string::npos);
-        assert(text.find("lists of flags: equal") != std::string::npos);
-        assert(text.find("of those in both, " + std::to_string(file.materials.size() - 1) + " with the same number") != std::string::npos);
+        assert(now.rupees == 4321 && now.Value(SaveParser::RupeesHash) == 4321 && now.armor == file.armor && now.lists == file.lists);
+        int other = 0;
+        for (const auto& material : now.materials)
+            other += material.second - file.materials.at(material.first);
+        assert(other == 5);
+    }
+    // In a shrine: the name two of the three copies have
+    {
+        FakeTotk shrine = game;
+        shrine.SetLink(32.0f, 10.0f, 7.0f, "Dungeon001");
+        SaveParser::Save now;
+        assert(LiveGameData::Read(shrine, FakeTotk::Main, now, report) && now.hasPosition && now.map == "Dungeon001" && now.position[0] == 32.0f);
+        for (int copy = 0; copy < 3; ++copy)
+        {
+            FakeTotk one = shrine;
+            one.SetShrineName(copy, "Dungeon099");
+            assert(LiveGameData::Read(one, FakeTotk::Main, now, report) && now.map == "Dungeon001");
+        }
+        shrine.SetShrineName(0, "Dungeon099");
+        shrine.SetShrineName(1, "");
+        assert(LiveGameData::Read(shrine, FakeTotk::Main, now, report) && now.map.empty() && !now.hasPosition);
+        shrine.SetShrineName(0, "");
+        assert(LiveGameData::Read(shrine, FakeTotk::Main, now, report) && now.map.empty() && !now.hasPosition);
+        shrine.SetShrineName(0, "x");
+        shrine.SetShrineName(1, "x"); // not a shrine's
+        assert(LiveGameData::Read(shrine, FakeTotk::Main, now, report) && now.map.empty() && !now.hasPosition);
     }
     // Without Link (the game loading): the rest is read all the same
     {
@@ -102,8 +120,10 @@ int main(int argumentCount, char** arguments)
         assert(loading.Build(bytes, 0));
         SaveParser::Save now;
         assert(LiveGameData::Read(loading, FakeTotk::Main, now, report));
-        assert(!report.hasLink && !now.hasPosition && now.ids == file.ids);
-        assert(LiveCompare::Describe(file, now).find("none now") != std::string::npos);
+        assert(now.map.empty() && !now.hasPosition && now.ids == file.ids);
+        // Out of the world: not a place
+        loading.SetLink(9000.0f, 0.0f, 0.0f, "MainField");
+        assert(LiveGameData::Read(loading, FakeTotk::Main, now, report) && now.map == "MainField" && !now.hasPosition);
     }
 
     using LiveGameData::Bool;

@@ -345,6 +345,22 @@ void Canvas::Footer(const std::vector<Ui::Hint>& allHints)
     }
 }
 
+void Canvas::Toast()
+{
+    std::string text;
+    bool warning = false;
+    if (!Ui::CurrentToast(text, warning))
+        return;
+    constexpr float Tall = 34.0f;
+    const float width = TextWidth(text, SmallText) + 52.0f;
+    const float x = (Width - width) * 0.5f, top = Height - FooterHeight - 13.0f - Tall, middle = top + Tall * 0.5f;
+    Begin();
+    RoundRect(x, top, width, Tall, Tall * 0.5f, glm::vec4(0.02f, 0.03f, 0.04f, 0.92f));
+    Ui::Shapes().AddCircle(glm::vec2(x + 20.0f, Height - middle), 4.6f, glm::vec4(warning ? SwitchStyle::Warn : SwitchStyle::Good, 1.0f));
+    Text(text, x + 32.0f, middle + SwitchStyle::CapHeight(TheFont(), SmallText) * 0.5f, SmallText, SwitchStyle::TextColor);
+    End();
+}
+
 void Canvas::Message(const std::string& text)
 {
     Text(text, (Width - TextWidth(text, 0.44f)) * 0.5f, Height * 0.5f, 0.44f, SwitchStyle::TextDim);

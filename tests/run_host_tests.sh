@@ -18,7 +18,7 @@ build settings Settings.cpp
 build manual_progress ManualProgress.cpp
 build save_load_decision SaveLoadDecision.cpp
 build save_parser SaveParser.cpp
-build live_game_data LiveGameData.cpp LiveCompare.cpp SaveParser.cpp
+build live_game_data LiveGameData.cpp SaveParser.cpp
 build data Data.cpp SaveParser.cpp
 build object_state ObjectState.cpp Data.cpp SaveParser.cpp Chests.cpp Quests.cpp TextTable.cpp
 build card_files Extras.cpp Cooking.cpp Regions.cpp Level.cpp Places.cpp Materials.cpp Armor.cpp Chests.cpp Quests.cpp TextTable.cpp ObjectState.cpp Data.cpp SaveParser.cpp

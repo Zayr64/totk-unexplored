@@ -8,6 +8,7 @@
 #include "Canvas.h"
 #include "ItemIcons.h"
 #include "Localization.h"
+#include "Map.h"
 #include "Materials.h"
 #include "Origins.h"
 #include "SavefileIO.h"
@@ -322,6 +323,8 @@ void ReserveTab::Render()
     hints.push_back({"ZL ZR", Say(Label::HintGroup), 3});
     if (OnMap(shown))
         hints.push_back({"A", Say(Label::HintShowOnMap), 3});
+    if (Map::CanSync())
+        hints.push_back({"-", Say(Label::HintSync), 1});
     hints.push_back({"+", Say(Label::HintExit), 2});
     Canvas::Footer(hints);
 }

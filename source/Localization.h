@@ -219,6 +219,11 @@ namespace Localization
         ToastNothingMissing,
         RegionMissing, // after how many
         ToastNewerUnread,
+        ToastNotLive,
+        ToastSynced, // a number and NewSince follow
+        ToastNoChange,
+        NewSince,
+        HintSync,
         Count
     };
 

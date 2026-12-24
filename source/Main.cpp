@@ -15,7 +15,6 @@
 #include "Header.h"
 #include "ItemIcons.h"
 #include "Legend.h"
-#include "LiveCheck.h"
 #include "Localization.h"
 #include "Log.h"
 #include "ManualProgress.h"
@@ -216,7 +215,6 @@ int main()
     int asked = Header::Map; // the one that has places on the map: B goes back to it
     bool firstFrameDrawn = false;
     bool saveRead = false;
-    int framesToLiveCheck = 10; // after the save is on the screen
     while (appletMainLoop())
     {
         padUpdate(&pad);
@@ -228,6 +226,8 @@ int main()
             section = Header::Map;
         else if (pressed & (HidNpadButton_L | HidNpadButton_R))
             section = Next(sections, section, pressed & HidNpadButton_R ? 1 : -1);
+        else if ((pressed & HidNpadButton_Minus) && section != Header::Map)
+            Map::Sync(); // the map does it itself
 
         const glm::vec4& around = SwitchStyle::Background; // around the map
         glClearColor(around.r, around.g, around.b, 1.0f);
@@ -259,6 +259,8 @@ int main()
             default: break;
             }
             Canvas::End();
+            if (section != Header::Map) // the map draws its own
+                Canvas::Toast();
         }
         // What a section asks the map to show
         std::vector<PlaceLayer::Set> places;
@@ -286,12 +288,6 @@ int main()
 
         eglSwapBuffers(s_display, s_surface);
         firstFrameDrawn = true;
-        if (saveRead && framesToLiveCheck > 0 && --framesToLiveCheck == 0)
-        {
-            const SavefileIO::SaveState& shown = SavefileIO::CurrentState;
-            LiveCheck::Run(shown.loadedSavefile ? shown.save.get() : nullptr);
-            Measure::Step("live check");
-        }
     }
 
     Measure::Step("exit");

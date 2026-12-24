@@ -78,6 +78,7 @@ namespace Canvas
     void Selected(float x, float top, float width, float height, float radius); // the cell with the cursor
 
     void Footer(const std::vector<Ui::Hint>& hints);
+    void Toast(); // the current one, over all that was drawn: after End
     // One line in the middle of the screen
     void Message(const std::string& text);
 }

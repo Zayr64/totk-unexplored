@@ -29,6 +29,9 @@ namespace Map
 
     // Reads the save and shows its progress, or opens the notice of why there is none.
     void ReadSave(bool chooseProfile);
+    // Reads the running game again (or its save, when it was closed since), with the map where it is.
+    void Sync();
+    bool CanSync(); // a game is open, and the map does not show the places of another section
     // recenter: move the map to where Link is, in his layer.
     void UpdateMapObjects(bool recenter);
 

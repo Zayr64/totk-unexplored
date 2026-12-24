@@ -8,6 +8,7 @@
 #include "Graphics/ShapeBatch.h"
 #include "Legend.h"
 #include "Map.h"
+#include "SavefileIO.h"
 #include "SwitchStyle.h"
 #include "Ui.h"
 
@@ -16,6 +17,7 @@ namespace
     constexpr float TitleScale = 0.60f;
     constexpr float TextScale = 0.42f;
     constexpr float LineHeight = 28.0f;
+    constexpr float NoteScale = 0.36f;
 }
 
 void Dialog::Open(Reason reason)
@@ -52,7 +54,9 @@ void Dialog::Render()
     static const T Texts[] = {T::NoSaveText, T::DamagedSaveText, T::NoProfileText, T::ProfileErrorText, T::GameRunningText};
     const int reason = static_cast<int>(m_Reason);
     const std::string& text = Localization::Get(Texts[reason]);
-    int lines = 1;
+    // Why the game's memory could not be read
+    const std::string note = m_Reason == Reason::GameRunning ? SavefileIO::CurrentState.liveMessage : std::string();
+    int lines = note.empty() ? 1 : 2;
     for (char c : text)
         lines += c == '\n';
 
@@ -81,6 +85,8 @@ void Dialog::Render()
         Ui::Text(text.substr(start, end - start), glm::vec2(0.0f, top), TextScale, Ui::Colors::Text, ALIGN_CENTER);
         start = end + 1;
     }
+    if (!note.empty())
+        Ui::Text("(" + note + ")", glm::vec2(0.0f, top - LineHeight), NoteScale, Ui::Colors::TextDim, ALIGN_CENTER);
     Map::m_Font.RenderBatch();
     Map::m_Font.m_ViewMatrix = &Map::m_ViewMatrix;
 }

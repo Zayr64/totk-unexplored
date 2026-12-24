@@ -1,6 +1,7 @@
 #include "LiveGameData.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -388,8 +389,8 @@ bool LiveGameData::Read(Memory& memory, uint64_t mainBase, SaveParser::Save& sav
     read.map = reader.ReadMapName();
     const bool link = reader.ReadLink(read.position);
     read.hasPosition = !read.map.empty() && link;
-    Append(report.place, "map \"%s\", Link %s, saved at %.0f, %.0f, height %.0f", read.map.c_str(), link ? "there" : "not there", saved[0],
-           saved[2], saved[1]);
+    Append(report.place, "map \"%s\", Link %s, saved at %.2f, %.2f, height %.2f, %zu ids done", read.map.c_str(), link ? "there" : "not there",
+           saved[0], saved[2], saved[1], read.ids.size());
 
     if (!whole)
     {
@@ -397,10 +398,15 @@ bool LiveGameData::Read(Memory& memory, uint64_t mainBase, SaveParser::Save& sav
         reader.Dump();
         return false;
     }
-    // At the title screen the flags are all there, with the values of a new game, and the seconds already count. Where Link
-    // was when it saved is then still 0, 0, 0, as it is in no save, and there is no map.
-    if (read.map.empty() && saved[0] == 0.0f && saved[1] == 0.0f && saved[2] == 0.0f)
+    // At the title screen the flags are all there, with the values of a new game, and the seconds already count. There is no
+    // map, and where Link saved is the place of the one of that scene: less than half a metre from 0, 0, 0 on a console. The
+    // nearest of any save at hand is 75 m away.
+    const bool nowhere = std::fabs(saved[0]) < 10.0f && std::fabs(saved[1]) < 10.0f && std::fabs(saved[2]) < 10.0f;
+    if (read.map.empty() && (nowhere || read.ids.empty()))
+    {
+        report.details += report.place + "\n";
         return reader.Fail("the game has no save open yet");
+    }
     read.playtime = read.Value(SaveParser::PlaytimeHash);
     read.rupees = static_cast<int>(std::min(read.Value(SaveParser::RupeesHash), 999999u));
     save = std::move(read);

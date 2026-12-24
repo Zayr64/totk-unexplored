@@ -121,7 +121,7 @@ int main(int argumentCount, char** arguments)
         fresh.SetLink(400.0f, 1500.0f, 1300.0f, "MainField");
         SaveParser::Save now;
         assert(LiveGameData::Read(fresh, FakeTotk::Main, now, report) && now.hasPosition && now.playtime == 2);
-        assert(report.place == "map \"MainField\", Link there, saved at 0, 0, height 0");
+        assert(report.place == "map \"MainField\", Link there, saved at 0.21, 0.13, height -0.04, " + std::to_string(file.ids.size()) + " ids done");
     }
     // Without Link (the game loading): the rest is read all the same
     {
@@ -159,6 +159,13 @@ int main(int argumentCount, char** arguments)
     const uint64_t bits = game.Record(LiveGameData::BoolArray, SaveParser::Lists[0]);
     Fails(game, [bits](FakeTotk& g) { g.Put<uint32_t>(bits + 0x20, 33); }, "a list of flags could not be read");
     Fails(game, [](FakeTotk& g) { g.SetTitle(); }, "no save open");
+    Fails(game, [](FakeTotk& g) { g.SetTitle(); g.SetSaved(0.0f, 0.0f, 0.0f); }, "no save open");
+    Fails(game, [](FakeTotk& g) { g.SetTitle(); g.SetSaved(-9.9f, 9.9f, -9.9f); }, "no save open");
+    // Nothing done and no map: no save either, wherever that Link is
+    FakeTotk nothing = game;
+    for (int i = 0; i < nothing.Peek<int32_t>(nothing.manager + 0xC58); ++i)
+        nothing.Put<uint8_t>(nothing.firstId + i * 16 + 12, 0);
+    Fails(nothing, [](FakeTotk& g) { g.SetTitle(); g.SetSaved(500.0f, 0.0f, 0.0f); }, "no save open");
     Fails(game, [](FakeTotk& g) { g.Put<uint64_t>(g.Record(LiveGameData::Vector3, SaveParser::SavePositionHash), 5); }, "type Vector3 was not found");
 
     std::printf("Live game data tests passed.\n");

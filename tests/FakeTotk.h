@@ -134,15 +134,21 @@ public:
         }
     }
 
-    // The title screen, as 1.2.1 was seen to have it: no place of Link, but the seconds already count
+    // The title screen, as a console showed it: a Link close to 0, 0, 0, without a map, and the seconds already count
     void SetTitle()
     {
-        const float nowhere[3] = {};
-        Write(Record(10, 0xC884818D) + 0x24, nowhere, sizeof(nowhere));
-        Write(Record(10, 0xC884818D) + 0x30, nowhere, sizeof(nowhere));
+        SetLink(0.21f, -0.04f, 0.13f, "");
+        for (int copy = 0; copy < 3; ++copy)
+            SetShrineName(copy, "");
+        SetSaved(0.21f, -0.04f, 0.13f);
         Put<uint32_t>(Record(20, 0xE573F564) + 0x1C, 2);
-        for (const uint64_t object : {0x4724680, 0x46C0630, 0x469A820, 0x46CACA8, 0x4725490})
-            Put<uint64_t>(Main + object, 0);
+    }
+
+    void SetSaved(float x, float height, float z)
+    {
+        const float position[3] = {x, height, z};
+        Write(Record(10, 0xC884818D) + 0x24, position, sizeof(position));
+        Write(Record(10, 0xC884818D) + 0x30, position, sizeof(position));
     }
 
     // One of the three copies of the shrine's name

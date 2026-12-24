@@ -11,8 +11,9 @@
 
 namespace
 {
-    // Under this the pictures of the layers not shown leave: one takes 11 MB
-    constexpr uint64_t LowMemory = 128ull * 1024 * 1024;
+    // Under this the pictures of the layers not shown leave: one takes 11 MB, and the console is left with 97 to 128 MB. The
+    // map in high resolution keeps to what is left (MapHd.cpp).
+    constexpr uint64_t LowMemory = 64ull * 1024 * 1024;
 
     TexturedQuad* s_Images[Data::LayerCount] = {};
 

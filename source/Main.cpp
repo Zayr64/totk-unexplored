@@ -15,6 +15,7 @@
 #include "Header.h"
 #include "ItemIcons.h"
 #include "Legend.h"
+#include "LiveCheck.h"
 #include "Localization.h"
 #include "Log.h"
 #include "ManualProgress.h"
@@ -215,6 +216,7 @@ int main()
     int asked = Header::Map; // the one that has places on the map: B goes back to it
     bool firstFrameDrawn = false;
     bool saveRead = false;
+    int framesToLiveCheck = 10; // after the save is on the screen
     while (appletMainLoop())
     {
         padUpdate(&pad);
@@ -284,6 +286,12 @@ int main()
 
         eglSwapBuffers(s_display, s_surface);
         firstFrameDrawn = true;
+        if (saveRead && framesToLiveCheck > 0 && --framesToLiveCheck == 0)
+        {
+            const SavefileIO::SaveState& shown = SavefileIO::CurrentState;
+            LiveCheck::Run(shown.loadedSavefile ? shown.save.get() : nullptr);
+            Measure::Step("live check");
+        }
     }
 
     Measure::Step("exit");

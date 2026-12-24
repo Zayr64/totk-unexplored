@@ -38,17 +38,11 @@ namespace
         {
             const std::string code = PouchText(data, size, names, i);
             if (!code.empty() && counts >= SaveParser::TableStart && counts + 8 + i * 4 <= size && i < ReadU32(data, counts))
-                save.materials[code] += std::max(0, static_cast<int>(ReadU32(data, counts + 4 + i * 4)));
+                SaveParser::AddMaterial(save, code, static_cast<int>(ReadU32(data, counts + 4 + i * 4)));
         }
         const size_t armor = save.Value(SaveParser::ArmorNamesHash);
         for (uint32_t i = 0; i < MostPlaces; ++i)
-        {
-            std::string code = PouchText(data, size, armor, i);
-            if (code.size() > 2 && code.compare(code.size() - 2, 2, "_B") == 0) // with its hood down
-                code.resize(code.size() - 2);
-            if (!code.empty())
-                save.armor.insert(SaveParser::Hash("IsGet." + code));
-        }
+            SaveParser::AddArmor(save, PouchText(data, size, armor, i));
     }
 
     uint32_t Rotate(uint32_t value, int bits)
@@ -106,6 +100,20 @@ uint32_t SaveParser::Save::Value(uint32_t hash) const
 {
     const auto flag = flags.find(hash);
     return flag == flags.end() ? 0 : flag->second;
+}
+
+void SaveParser::AddMaterial(Save& save, const std::string& code, int count)
+{
+    if (!code.empty())
+        save.materials[code] += std::max(0, count);
+}
+
+void SaveParser::AddArmor(Save& save, std::string code)
+{
+    if (code.size() > 2 && code.compare(code.size() - 2, 2, "_B") == 0) // with its hood down
+        code.resize(code.size() - 2);
+    if (!code.empty())
+        save.armor.insert(Hash("IsGet." + code));
 }
 
 bool SaveParser::IsPlausiblePosition(const float position[3])

@@ -55,6 +55,10 @@ namespace SaveParser
     // A progress.sav. False, with what is wrong in `error`, when it is not a whole one.
     bool Parse(const uint8_t* data, size_t size, Save& save, std::string& error);
 
+    // What a place of the pouch has, by its code: nothing is added for an empty one.
+    void AddMaterial(Save& save, const std::string& code, int count);
+    void AddArmor(Save& save, std::string code);
+
     // When the save of a caption.sav was made, in seconds since 1970 with the date it has taken as if it were UTC
     // (SwitchStyle::SaveDate shows it the same way). 0 when there is no date in it.
     uint32_t CaptionTime(const uint8_t* data, size_t size);

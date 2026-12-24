@@ -99,6 +99,6 @@ With devkitPro and `switch-mesa switch-glad switch-glm switch-freetype`: `make`.
 - [coenraadhuman/hyrule-progress](https://github.com/coenraadhuman/hyrule-progress): how the tiles of the game's map and the
   masks of its towers are laid out
 - [stonelantern/totk-notes](https://github.com/stonelantern/totk-notes): how the game works out its hidden level and picks the
-  weapons
+  weapons, and where it keeps its flags in memory
 - [shin2344234/totk-cook-helper](https://github.com/shin2344234/totk-cook-helper): the rules of the cooking
 - [nothings/stb](https://github.com/nothings/stb), [nlohmann/json](https://github.com/nlohmann/json)

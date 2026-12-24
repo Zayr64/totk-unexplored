@@ -14,7 +14,7 @@ OUT="$HOME/hostview-build/$NAME"
 LIBDIR="${HOSTVIEW_LIBDIR:-/usr/lib/x86_64-linux-gnu}"
 mkdir -p "$OUT/obj"
 
-FLAGS=(-std=gnu++17 -O1 -g -w -D__SWITCH__ -I"$HERE/shim" -I"$REPO/include" -I"$REPO/source")
+FLAGS=(-std=gnu++17 -O1 -g -w -D__SWITCH__ -I"$HERE/shim" -I"$REPO/include" -I"$REPO/source" -I"$REPO/tests")
 # HOSTVIEW_CXXFLAGS: more compiler flags (-D...), to look at a variant
 FLAGS+=(${HOSTVIEW_CXXFLAGS:-})
 if [[ -n "${HOSTVIEW_SYSROOT:-}" ]]; then
@@ -28,7 +28,7 @@ sed 's#"Graphics/InitGL.h"#"HostInitGL.h"#' "$REPO/source/Main.cpp" > "$OUT/Main
 if ! cmp -s "$OUT/Main_host.cpp.new" "$OUT/Main_host.cpp" 2>/dev/null; then mv "$OUT/Main_host.cpp.new" "$OUT/Main_host.cpp"; fi
 
 SRCS=("$OUT/Main_host.cpp" "$HERE/host.cpp")
-for f in "$REPO"/source/*.cpp "$REPO"/source/Graphics/*.cpp; do
+for f in "$REPO"/source/*.cpp "$REPO"/source/Graphics/*.cpp "$HERE"/extra/*.cpp; do
     [[ "$(basename "$f")" == "Main.cpp" ]] && continue
     [[ "$(basename "$f")" == "FreeMemory.cpp" ]] && continue # host.cpp has its own
     SRCS+=("$f")
@@ -39,7 +39,7 @@ STAMP="$OUT/stamp"
 REBUILD=0
 if [[ ! -e "$STAMP" ]]; then
     REBUILD=1
-elif [[ -n "$(find "$REPO/source" "$HERE/shim" \( -name '*.h' -o -name '*.hpp' \) -newer "$STAMP" | head -1)" ]]; then
+elif [[ -n "$(find "$REPO/source" "$REPO/tests" "$HERE/shim" \( -name '*.h' -o -name '*.hpp' \) -newer "$STAMP" | head -1)" ]]; then
     REBUILD=1
 fi
 

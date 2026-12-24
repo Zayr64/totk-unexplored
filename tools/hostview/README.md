@@ -49,3 +49,9 @@ shot 06-card       save <output folder>/06-card.png
 ```
 
 `scripts/tour.txt` walks through the main screens: the map of each layer, the legend, the cards and the notices.
+
+## With the game running
+
+`HOSTVIEW_LIVE_SAVE=/path/to/progress.sav` makes a running game out of that save (`extra/HostCheatService.cpp`): its memory, laid out as
+version 1.2.1 has it, is what the app reads. Use it with the modes `running` and `running-nobackup`. `HOSTVIEW_LIVE_LINK=x,height,z` puts Link
+somewhere; the head of that file has the others.

@@ -55,7 +55,7 @@ namespace
         if (link && sscanf(link, "%f,%f,%f", &x, &height, &z) == 3)
             s_Game->SetLink(x, height, z, map ? map : "MainField");
         if (EnvOn("HOSTVIEW_LIVE_TITLE"))
-            s_Game->Put<uint32_t>(s_Game->Record(LiveGameData::UInt, SaveParser::PlaytimeHash) + 0x1C, 0);
+            s_Game->SetTitle();
         const char* const broken = getenv("HOSTVIEW_LIVE_BREAK");
         if (broken && (broken[0] == '1' || (broken[0] == '2' && time == 1)))
             s_Game->Put<uint64_t>(FakeTotk::Main + 0x4721B98, s_Game->manager + 0x60);

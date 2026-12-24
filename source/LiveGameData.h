@@ -57,6 +57,7 @@ namespace LiveGameData
         // The records: their size and where the value is
         constexpr size_t BoolRecord = 0x18, BoolValue = 0x16;
         constexpr size_t NumberRecord = 0x28, EnumRecord = 0x38, NumberValue = 0x1C; // int, float and uint; enum
+        constexpr size_t Vector3Record = 0x40, Vector3Value = 0x24;
         // Of the lists: how many there are, then where they are
         constexpr size_t ListRecord = 0x40, ListCount = 0x20;     // bool (a bit each) and int
         constexpr size_t TextsRecord = 0x90, TextsCount = 0x70;   // texts of 64 bytes
@@ -81,6 +82,7 @@ namespace LiveGameData
         bool ok = false;
         std::string error;           // one short sentence
         std::string details;         // several lines for the log, when it could not be read
+        std::string place;           // one line for the log: what the game says of where Link is and was
         int records[KindCount] = {}; // read whole, of the types with a value each
         int ids = 0;
     };

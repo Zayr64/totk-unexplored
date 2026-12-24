@@ -153,6 +153,15 @@ namespace
             return true;
         }
 
+        bool ReadVector3(uint32_t hash, float values[3])
+        {
+            uint8_t record[Layout::Vector3Record];
+            if (!FindRecord(LiveGameData::Vector3, hash, record, sizeof(record)))
+                return false;
+            std::memcpy(values, record + Layout::Vector3Value, 12);
+            return true;
+        }
+
         bool ReadInts(uint32_t hash, std::vector<int32_t>& values)
         {
             uint8_t record[Layout::ListRecord];
@@ -374,8 +383,13 @@ bool LiveGameData::Read(Memory& memory, uint64_t mainBase, SaveParser::Save& sav
     for (const uint32_t list : SaveParser::Lists)
         whole = reader.ReadBits(list, read.lists[list]) && whole;
 
+    float saved[3] = {};
+    whole = reader.ReadVector3(SaveParser::SavePositionHash, saved) && whole;
     read.map = reader.ReadMapName();
-    read.hasPosition = !read.map.empty() && reader.ReadLink(read.position);
+    const bool link = reader.ReadLink(read.position);
+    read.hasPosition = !read.map.empty() && link;
+    Append(report.place, "map \"%s\", Link %s, saved at %.0f, %.0f, height %.0f", read.map.c_str(), link ? "there" : "not there", saved[0],
+           saved[2], saved[1]);
 
     if (!whole)
     {
@@ -383,9 +397,11 @@ bool LiveGameData::Read(Memory& memory, uint64_t mainBase, SaveParser::Save& sav
         reader.Dump();
         return false;
     }
-    read.playtime = read.Value(SaveParser::PlaytimeHash);
-    if (read.playtime == 0)
+    // At the title screen the flags are all there, with the values of a new game, and the seconds already count. Where Link
+    // was when it saved is then still 0, 0, 0, as it is in no save, and there is no map.
+    if (read.map.empty() && saved[0] == 0.0f && saved[1] == 0.0f && saved[2] == 0.0f)
         return reader.Fail("the game has no save open yet");
+    read.playtime = read.Value(SaveParser::PlaytimeHash);
     read.rupees = static_cast<int>(std::min(read.Value(SaveParser::RupeesHash), 999999u));
     save = std::move(read);
     report.ok = true;

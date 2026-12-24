@@ -246,12 +246,13 @@ namespace
         }
         Log("LIVE: read " + std::to_string(save.flags.size()) + " flags and " + std::to_string(report.ids) + " ids, seconds played " +
             std::to_string(save.playtime));
+        Log("LIVE: " + report.place);
         if (without > 0)
             Log("LIVE: objects the game says nothing of:", without);
         if (!save.hasPosition && candidate.loadedSlot >= 0)
         {
             // The game does not tell where Link is: where he was when it saved
-            Log("LIVE: no place of Link, map \"" + save.map + "\"");
+            Log("LIVE: no place of Link: that of the copy");
             save.hasPosition = candidate.save->hasPosition;
             std::copy(std::begin(candidate.save->position), std::end(candidate.save->position), save.position);
             save.map = candidate.save->map;

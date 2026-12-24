@@ -134,6 +134,17 @@ public:
         }
     }
 
+    // The title screen, as 1.2.1 was seen to have it: no place of Link, but the seconds already count
+    void SetTitle()
+    {
+        const float nowhere[3] = {};
+        Write(Record(10, 0xC884818D) + 0x24, nowhere, sizeof(nowhere));
+        Write(Record(10, 0xC884818D) + 0x30, nowhere, sizeof(nowhere));
+        Put<uint32_t>(Record(20, 0xE573F564) + 0x1C, 2);
+        for (const uint64_t object : {0x4724680, 0x46C0630, 0x469A820, 0x46CACA8, 0x4725490})
+            Put<uint64_t>(Main + object, 0);
+    }
+
     // One of the three copies of the shrine's name
     void SetShrineName(int copy, const char* name) { Name(Peek<uint64_t>(Main + ShrineNames[copy].first) + ShrineNames[copy].second, name); }
 
